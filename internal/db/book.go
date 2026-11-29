@@ -372,7 +372,10 @@ func UpdateBook(book *Book, bookid int64) (int64, error) {
 
 		bookid = book.Id
 	} else {
-		if _, err = sess.ID(bookid).Cols("category_id", "title", "author_id", "alias", "summary", "source", "word_count", "is_finished", "rate").Update(book); err != nil {
+		// 注意：word_count 不在此更新列中。它由章节字数自动汇总维护
+		// （见 UpdateChapter），而编辑图书的表单并不提交该字段，
+		// 一旦纳入更新列，传进来的零值会把已有字数清空。
+		if _, err = sess.ID(bookid).Cols("category_id", "title", "author_id", "alias", "summary", "source", "is_finished", "rate").Update(book); err != nil {
 			return 0, err
 		}
 	}

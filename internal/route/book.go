@@ -176,6 +176,12 @@ func UpdateBook(c *gin.Context) {
 	}
 	book.Id = bookid
 
+	// 请求体只包含编辑表单的字段（没有 word_count 等派生值），
+	// 重新从库里取一次，保证返回给前端的是真实、完整的图书数据。
+	if updated, qerr := db.QueryBook(bookid); qerr == nil && updated != nil {
+		book = updated
+	}
+
 	Json200(c, models.GetBook(book))
 }
 
