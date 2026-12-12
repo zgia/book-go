@@ -1,0 +1,37 @@
+package initial
+
+import (
+	"fmt"
+
+	"zgia.net/book/internal/conf"
+	"zgia.net/book/internal/db"
+	log "zgia.net/book/internal/logger"
+)
+
+// Get global configuration.
+func Initialize(customConf string) error {
+	if err := conf.Init(customConf); err != nil {
+		return err
+	}
+
+	log.InitLogger(conf.File, conf.LogDir(), conf.Time.FormatLayout)
+
+	if err := db.NewEngine(); err != nil {
+		return fmt.Errorf("init XORM: %v", err)
+	}
+
+	// 旧库的 user.permission 分级字段迁移到 user_permission 表。
+	if err := db.MigrateUserPermission(); err != nil {
+		return fmt.Errorf("migrate user permission: %v", err)
+	}
+
+	// 旧库补 comment 表（评论功能）；新库按 book.sql 建表。
+	if err := db.MigrateComment(); err != nil {
+		return fmt.Errorf("migrate comment table: %v", err)
+	}
+
+	// 探测正文全文索引；不可用时搜索自动回退 LIKE，不影响启动。
+	db.InitFTS()
+
+	return nil
+}
