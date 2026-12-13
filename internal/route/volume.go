@@ -141,6 +141,9 @@ func DeleteVolume(c *gin.Context) {
 		return
 	}
 
+	// 卷删除后，顺带清掉卷封面文件
+	models.RemoveVolumeCoverFiles(bookid, volumeid)
+
 	data := map[string]int64{"Id": volumeid}
 
 	Json200(c, data)

@@ -84,3 +84,9 @@ func UpdateVolume(volumeid int64, volume *Volume) (int64, error) {
 func DeleteVolume(volumeid int64) (int64, error) {
 	return x.Delete(Volume{Id: volumeid})
 }
+
+// UpdateVolumeCover 只更新 volume.cover 列（封面路径），空串表示没有封面。
+func UpdateVolumeCover(volumeid int64, cover string) error {
+	_, err := x.Exec("UPDATE volume SET cover=? WHERE id=?", cover, volumeid)
+	return err
+}

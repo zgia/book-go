@@ -194,5 +194,8 @@ func DeleteBook(c *gin.Context) {
 		return
 	}
 
+	// 图书删除后，顺带清掉它的封面及其所有卷的封面文件
+	models.RemoveBookCovers(bookid)
+
 	Json200(c, map[string]int64{"Id": bookid})
 }

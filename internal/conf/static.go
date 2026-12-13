@@ -42,6 +42,17 @@ var (
 		MaxResponseItems int
 	}
 
+	// Cover settings
+	Covers struct {
+		// 封面根目录，前端以 /images/covers/** 访问。
+		// 为空时取 "<WORK DIR>/public/images/covers"。
+		RootPath string `ini:"ROOT_PATH"`
+		// 单个封面上传的大小上限（KB）。
+		MaxSize int `ini:"MAX_SIZE"`
+		// 上传请求（multipart）的总大小上限（MB）。
+		MaxMemory int `ini:"MAX_MEMORY"`
+	}
+
 	// Global setting
 	HasRobotsTxt bool
 )

@@ -168,6 +168,15 @@ func Init(customConf string) error {
 		return errors.Wrap(err, "mapping [http] section")
 	} else if err = File.Section("api").MapTo(&API); err != nil {
 		return errors.Wrap(err, "mapping [api] section")
+	} else if err = File.Section("covers").MapTo(&Covers); err != nil {
+		return errors.Wrap(err, "mapping [covers] section")
+	}
+
+	if Covers.MaxSize <= 0 {
+		Covers.MaxSize = 5 * 1024
+	}
+	if Covers.MaxMemory <= 0 {
+		Covers.MaxMemory = 32
 	}
 
 	HasRobotsTxt = util.IsFile(filepath.Join(util.CustomDir(), "robots.txt"))

@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"zgia.net/book/internal/conf"
+	"zgia.net/book/internal/covers"
 	"zgia.net/book/internal/db"
 	log "zgia.net/book/internal/logger"
 	"zgia.net/book/internal/middleware"
@@ -124,6 +125,11 @@ func routerBook(authMiddleware *jwt.GinJWTMiddleware) {
 			book.POST("/:book_id/download", middleware.RequirePermission(db.PermissionBookDownload), DownloadBook)
 			book.POST("/:book_id/finish", middleware.RequirePermission(db.PermissionBookEdit), FinishBook)
 
+			// 封面：上传/删除需要编辑权限，读取需要只读权限
+			book.GET("/:book_id/cover", middleware.RequirePermission(db.PermissionRead), GetBookCover)
+			book.POST("/:book_id/cover", middleware.RequirePermission(db.PermissionBookEdit), UploadBookCover)
+			book.DELETE("/:book_id/cover", middleware.RequirePermission(db.PermissionBookEdit), DeleteBookCover)
+
 			book.GET("/:book_id/chapters", middleware.RequirePermission(db.PermissionRead), ListChapters)
 			book.GET("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionRead), GetChapter)
 			book.POST("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionBookEdit), UpdateChapter)
@@ -139,6 +145,10 @@ func routerBook(authMiddleware *jwt.GinJWTMiddleware) {
 			book.GET("/:book_id/volume/:volume_id", middleware.RequirePermission(db.PermissionRead), GetVolume)
 			book.POST("/:book_id/volume/:volume_id", middleware.RequirePermission(db.PermissionBookEdit), UpdateVolume)
 			book.DELETE("/:book_id/volume/:volume_id", middleware.RequirePermission(db.PermissionBookDelete), DeleteVolume)
+
+			book.GET("/:book_id/volume/:volume_id/cover", middleware.RequirePermission(db.PermissionRead), GetVolumeCover)
+			book.POST("/:book_id/volume/:volume_id/cover", middleware.RequirePermission(db.PermissionBookEdit), UploadVolumeCover)
+			book.DELETE("/:book_id/volume/:volume_id/cover", middleware.RequirePermission(db.PermissionBookEdit), DeleteVolumeCover)
 		}
 	}
 }
@@ -220,6 +230,9 @@ func newGin() {
 	g.Use(cors.New(corsCfg))
 
 	g.Use(log.ZapGinLogger())
+
+	// 封面上传走 multipart：解析时超过该大小的部分落到临时文件，不占内存。
+	g.MaxMultipartMemory = covers.MaxMemory()
 
 	// Recovery middleware recovers from any panics and writes a 500 if there was one.
 	g.Use(gin.CustomRecovery(func(c *gin.Context, recovered interface{}) {

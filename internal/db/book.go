@@ -392,3 +392,9 @@ func UpdateBook(book *Book, bookid int64) (int64, error) {
 func DeleteBook(bookid int64) (int64, error) {
 	return x.Delete(Book{Id: bookid})
 }
+
+// UpdateBookCover 只更新 book.cover 列（封面路径），空串表示没有封面。
+func UpdateBookCover(bookid int64, cover string) error {
+	_, err := x.Exec("UPDATE book SET cover=? WHERE id=?", cover, bookid)
+	return err
+}

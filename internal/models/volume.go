@@ -40,6 +40,6 @@ func GetVolume(vol *db.Volume) *VolumeResult {
 		Id:      vol.Id,
 		Title:   vol.Title,
 		Summary: vol.Summary,
-		Cover:   vol.Cover,
+		Cover:   VolumeCoverPath(vol),
 	}
 }

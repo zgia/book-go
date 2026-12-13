@@ -160,6 +160,11 @@ JWT_SECRET_KEY = <change-me>
 RESPONSE_ITEMS = 10
 MAX_RESPONSE_ITEMS = 50
 
+[covers]
+ROOT_PATH =                    ; cover root; default: <WORK DIR>/public/images/covers
+MAX_SIZE = 5120                ; max size (KB) of one uploaded cover
+MAX_MEMORY = 32                ; max size (MB) of one multipart request
+
 [log]
 ROOT_PATH =                    ; default: <WORK DIR>/log
 MODE = console,file
@@ -247,6 +252,7 @@ Note: `[log]` reads `ROOT_PATH` in code (`conf.LogDir()`), while the shipped `co
 | `/panic` | No | triggers a panic (recovery middleware test) |
 | `/auth` | Mixed | `POST /auth/login`, `GET /auth/refresh_token`, `GET /auth/user`, `POST /auth/changepassword` |
 | `/book` | Yes | reads need read, POST needs edit, DELETE needs delete |
+| `/book/:id/cover` | Yes | `GET` (read), `POST` upload (edit), `DELETE` (edit); volume: `/book/:id/volume/:vid/cover` |
 | `/author` | Yes | `GET /author/index`, `GET /author/:author_id` (read); `POST` (edit); `DELETE` (delete) |
 | `/cnf` | Yes | `GET /cnf/categories` (read); `POST` (edit); `DELETE` (delete) |
 | `/user` | Admin only | `GET /user/index`, `GET /user/:user_id`, `POST /user/:user_id`, `DELETE /user/:user_id` |
@@ -262,6 +268,22 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
   chapter, `paragraph>=1` for the N-th line of the chapter content; `quote` snapshots that line).
 - `DELETE /book/:book_id/chapter/:chapter_id/comments/:comment_id` soft-deletes a comment.
 - Startup runs an idempotent `db.MigrateComment()` that creates the `comment` table when absent.
+
+### Covers
+- Book covers live at `<ROOT_PATH>/book/<book_id>.jpg|png`, volume covers at
+  `<ROOT_PATH>/volume/<book_id>/<volume_id>.jpg|png`, served by the front end at
+  `/images/covers/**`. The root is `[covers] ROOT_PATH`, defaulting to
+  `<WORK DIR>/public/images/covers`.
+- `POST /book/:book_id/cover` (and the volume variant) takes a multipart body with the
+  file in the `file` field, stores it under the conventional name, deletes the other
+  format, and writes the path into `book.cover` / `volume.cover`. Only jpeg and png are
+  accepted, judged by content (`http.DetectContentType`), and the size is capped by
+  `[covers] MAX_SIZE`.
+- `GET` returns `{book_id, volume_id?, cover, exists}`; `DELETE` removes the files and
+  clears the column. Deleting a volume removes its cover files; deleting a book removes
+  its cover and the whole `volume/<book_id>/` directory.
+- Readers prefer the stored path and fall back to the conventional path when the column
+  is empty, so images placed by hand with the right names show up without a DB update.
 
 ### Additional Features
 - CORS (allow origins from `[http] ACCESS_CONTROL_ALLOW_ORIGIN`)

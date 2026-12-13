@@ -112,7 +112,7 @@ func GetBook(book *db.Book) *BookResult {
 		Alias:            book.Alias,
 		Summary:          book.Summary,
 		Source:           book.Source,
-		Cover:            book.Cover,
+		Cover:            BookCoverPath(book),
 		Latest:           book.Latest,
 		WordCount:        book.WordCount,
 		IsFinished:       book.IsFinished,
