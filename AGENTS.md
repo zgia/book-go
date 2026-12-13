@@ -270,15 +270,15 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
 - Startup runs an idempotent `db.MigrateComment()` that creates the `comment` table when absent.
 
 ### Covers
-- Book covers live at `<ROOT_PATH>/book/<book_id>.jpg|png`, volume covers at
-  `<ROOT_PATH>/volume/<book_id>/<volume_id>.jpg|png`, served by the front end at
+- Book covers live at `<ROOT_PATH>/book/<book_id>.jpg|png|webp`, volume covers at
+  `<ROOT_PATH>/volume/<book_id>/<volume_id>.jpg|png|webp`, served by the front end at
   `/images/covers/**`. The root is `[covers] ROOT_PATH`, defaulting to
   `<WORK DIR>/public/images/covers`.
 - `POST /book/:book_id/cover` (and the volume variant) takes a multipart body with the
   file in the `file` field, stores it under the conventional name, deletes the other
-  format, and writes the path into `book.cover` / `volume.cover`. Only jpeg and png are
-  accepted, judged by content (`http.DetectContentType`), and the size is capped by
-  `[covers] MAX_SIZE`.
+  format, and writes the path into `book.cover` / `volume.cover`. Only jpeg, png and webp
+  are accepted, judged by content (`http.DetectContentType`, plus a RIFF/WEBP header check
+  since webp is not in the stdlib sniff table), and the size is capped by `[covers] MAX_SIZE`.
 - `GET` returns `{book_id, volume_id?, cover, exists}`; `DELETE` removes the files and
   clears the column. Deleting a volume removes its cover files; deleting a book removes
   its cover and the whole `volume/<book_id>/` directory.

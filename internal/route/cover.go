@@ -17,8 +17,8 @@ import (
 
 // 封面文件按约定存放，由前端静态服务（nginx / vite）以 /images/covers/** 提供：
 //
-//	图书封面  /images/covers/book/<book_id>.jpg|png
-//	卷封面    /images/covers/volume/<book_id>/<volume_id>.jpg|png
+//	图书封面  /images/covers/book/<book_id>.jpg|png|webp
+//	卷封面    /images/covers/volume/<book_id>/<volume_id>.jpg|png|webp
 //
 // 上传成功后把真实路径写回 book.cover / volume.cover，接口返回完整的图书或卷，
 // 前端可以直接用返回值刷新封面，不必再请求一次。

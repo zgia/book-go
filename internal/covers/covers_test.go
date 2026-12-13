@@ -56,6 +56,18 @@ func TestRootAndDirs(t *testing.T) {
 	assert.Equal(t, "/images/covers/volume/12/34.png", Path("volume", "12", "34.png"))
 }
 
+// encodeWebP 生成一个最小的 WebP 容器头（lossy 块，实际像素不参与格式识别）。
+func encodeWebP(t *testing.T) []byte {
+	t.Helper()
+	buf := &bytes.Buffer{}
+	buf.WriteString("RIFF")
+	buf.Write([]byte{0x24, 0x00, 0x00, 0x00}) // 文件长度 - 8
+	buf.WriteString("WEBP")
+	buf.WriteString("VP8 ")
+	buf.Write([]byte{0x18, 0x00, 0x00, 0x00}) // 块长度
+	return buf.Bytes()
+}
+
 func TestDetectExt(t *testing.T) {
 	ext, err := DetectExt(encodeJPEG(t))
 	require.NoError(t, err)
@@ -65,8 +77,21 @@ func TestDetectExt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ExtPng, ext)
 
-	// 内容不是图片，或是不支持的格式（gif / webp / svg），一律拒绝
-	for _, data := range [][]byte{[]byte("<html></html>"), []byte("GIF89a\x01\x00"), []byte{}} {
+	// WebP：RIFF 容器 + WEBP 标识
+	ext, err = DetectExt(encodeWebP(t))
+	require.NoError(t, err)
+	assert.Equal(t, ExtWebp, ext)
+
+	// 内容不是图片，或是不支持的格式（gif / svg / 只有 RIFF 头的 wav），一律拒绝
+	wav := append([]byte("RIFF\x24\x00\x00\x00WAVEfmt "), make([]byte, 64)...)
+	bmp := append([]byte("BM"), make([]byte, 64)...)
+	for _, data := range [][]byte{
+		[]byte("<html></html>"),
+		[]byte("GIF89a\x01\x00"),
+		wav,
+		bmp,
+		{},
+	} {
 		_, err = DetectExt(data)
 		assert.Error(t, err)
 	}

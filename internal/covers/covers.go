@@ -2,8 +2,8 @@
 //
 // 文件按约定的目录结构存放，前端以 "/images/covers/**" 访问：
 //
-//	图书封面  <root>/book/<book_id>.jpg|png
-//	卷封面    <root>/volume/<book_id>/<volume_id>.jpg|png
+//	图书封面  <root>/book/<book_id>.jpg|png|webp
+//	卷封面    <root>/volume/<book_id>/<volume_id>.jpg|png|webp
 //
 // 同一张封面只保留一种格式：上传新格式时会清掉旧格式的文件，
 // 避免读图时在多个候选文件之间来回回退。
@@ -29,15 +29,24 @@ const (
 	// ExtJpg 与 ExtPng 是允许的封面格式。
 	ExtJpg = ".jpg"
 	ExtPng = ".png"
+	// ExtWebp 是 WebP 封面的扩展名。
+	ExtWebp = ".webp"
 )
 
 // Exts 列出了封面支持的全部扩展名，顺序即查找候选文件的顺序。
-var Exts = []string{ExtJpg, ExtPng}
+var Exts = []string{ExtJpg, ExtPng, ExtWebp}
 
 var mimeTypes = map[string]string{
-	ExtJpg: "image/jpeg",
-	ExtPng: "image/png",
+	ExtJpg:  "image/jpeg",
+	ExtPng:  "image/png",
+	ExtWebp: "image/webp",
 }
+
+// webpMagic 是 RIFF 容器里 WebP 的标识：文件头为 "RIFF" + 4 字节长度 + "WEBP"。
+var (
+	webpRiff = []byte("RIFF")
+	webpTag  = []byte("WEBP")
+)
 
 // MaxSize 返回单个封面的字节上限。
 func MaxSize() int64 {
@@ -79,17 +88,27 @@ func Path(parts ...string) string {
 	return URLPrefix + strings.Join(parts, "/")
 }
 
-// DetectExt 识别图片格式，只接受 jpg 与 png。
+// DetectExt 识别图片格式，只接受 jpg、png 与 webp。
 // 以文件内容为准，而不是客户端给的扩展名或 Content-Type。
 func DetectExt(head []byte) (string, error) {
+	// WebP 不在 http.DetectContentType 的识别范围内，先单独判断容器头
+	if isWebP(head) {
+		return ExtWebp, nil
+	}
+
 	switch http.DetectContentType(head) {
 	case "image/jpeg":
 		return ExtJpg, nil
 	case "image/png":
 		return ExtPng, nil
 	default:
-		return "", fmt.Errorf("unsupported image type, only jpg and png are allowed")
+		return "", fmt.Errorf("unsupported image type, only jpg, png and webp are allowed")
 	}
+}
+
+// isWebP 判断文件头是否属于 WebP 容器。
+func isWebP(head []byte) bool {
+	return len(head) >= 12 && string(head[0:4]) == string(webpRiff) && string(head[8:12]) == string(webpTag)
 }
 
 // Find 在 dir 中按 name 查找已存在的封面，返回扩展名。
