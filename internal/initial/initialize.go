@@ -6,6 +6,7 @@ import (
 	"zgia.net/book/internal/conf"
 	"zgia.net/book/internal/db"
 	log "zgia.net/book/internal/logger"
+	"zgia.net/book/internal/models"
 )
 
 // Get global configuration.
@@ -28,6 +29,14 @@ func Initialize(customConf string) error {
 	// 旧库补 comment 表（评论功能）；新库按 book.sql 建表。
 	if err := db.MigrateComment(); err != nil {
 		return fmt.Errorf("migrate comment table: %v", err)
+	}
+
+	// 旧库补 volume_illustration 表（卷插画）；并把已有的卷封面导入为无标题插画。
+	if err := db.MigrateIllustration(); err != nil {
+		return fmt.Errorf("migrate illustration table: %v", err)
+	}
+	if err := models.MigrateVolumeCoverToIllustration(); err != nil {
+		return fmt.Errorf("import volume covers as illustrations: %v", err)
 	}
 
 	// 探测正文全文索引；不可用时搜索自动回退 LIKE，不影响启动。

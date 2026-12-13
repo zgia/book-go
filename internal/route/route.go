@@ -149,6 +149,14 @@ func routerBook(authMiddleware *jwt.GinJWTMiddleware) {
 			book.GET("/:book_id/volume/:volume_id/cover", middleware.RequirePermission(db.PermissionRead), GetVolumeCover)
 			book.POST("/:book_id/volume/:volume_id/cover", middleware.RequirePermission(db.PermissionBookEdit), UploadVolumeCover)
 			book.DELETE("/:book_id/volume/:volume_id/cover", middleware.RequirePermission(db.PermissionBookEdit), DeleteVolumeCover)
+
+			// 卷插画：浏览/原图需要只读权限，增删改需要编辑权限
+			book.GET("/:book_id/volume/:volume_id/illustrations", middleware.RequirePermission(db.PermissionRead), ListIllustrations)
+			book.POST("/:book_id/volume/:volume_id/illustrations", middleware.RequirePermission(db.PermissionBookEdit), UploadIllustrations)
+			book.PATCH("/:book_id/volume/:volume_id/illustrations/:illust_id", middleware.RequirePermission(db.PermissionBookEdit), UpdateIllustration)
+			book.DELETE("/:book_id/volume/:volume_id/illustrations/:illust_id", middleware.RequirePermission(db.PermissionBookEdit), DeleteIllustration)
+			book.POST("/:book_id/volume/:volume_id/illustrations/:illust_id/cover", middleware.RequirePermission(db.PermissionBookEdit), SetVolumeCover)
+			book.GET("/:book_id/volume/:volume_id/illustrations/:illust_id/origin", middleware.RequirePermission(db.PermissionRead), DownloadIllustrationOrigin)
 		}
 	}
 }

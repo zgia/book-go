@@ -171,12 +171,31 @@ func Init(customConf string) error {
 	} else if err = File.Section("covers").MapTo(&Covers); err != nil {
 		return errors.Wrap(err, "mapping [covers] section")
 	}
+	if err = File.Section("illustrations").MapTo(&Illustrations); err != nil {
+		return errors.Wrap(err, "mapping [illustrations] section")
+	}
 
 	if Covers.MaxSize <= 0 {
 		Covers.MaxSize = 5 * 1024
 	}
 	if Covers.MaxMemory <= 0 {
 		Covers.MaxMemory = 32
+	}
+
+	if Illustrations.MaxOriginSize <= 0 {
+		Illustrations.MaxOriginSize = 10 * 1024
+	}
+	if Illustrations.MaxBatch <= 0 {
+		Illustrations.MaxBatch = 10
+	}
+	if Illustrations.MaxMemory <= 0 {
+		Illustrations.MaxMemory = 110
+	}
+	if Illustrations.DisplayEdge <= 0 {
+		Illustrations.DisplayEdge = 1600
+	}
+	if Illustrations.Quality <= 0 || Illustrations.Quality > 100 {
+		Illustrations.Quality = 82
 	}
 
 	HasRobotsTxt = util.IsFile(filepath.Join(util.CustomDir(), "robots.txt"))

@@ -143,6 +143,8 @@ func DeleteVolume(c *gin.Context) {
 
 	// 卷删除后，顺带清掉卷封面文件
 	models.RemoveVolumeCoverFiles(bookid, volumeid)
+	// 以及这一卷的全部插画（展示版 + 原图）
+	models.RemoveVolumeIllustrations(bookid, volumeid)
 
 	data := map[string]int64{"Id": volumeid}
 

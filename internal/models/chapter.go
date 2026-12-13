@@ -58,9 +58,21 @@ func ListChapters(book *db.Book) (map[string]any, error) {
 		}
 	}
 
+	// 一次性取出所有卷的插画，避免按卷逐个查询
+	ids := make([]int64, 0, len(volumes))
+	for _, v := range volumes {
+		ids = append(ids, v.Id)
+	}
+	illustrationsByVolume, err := db.QueryIllustrationGroups(ids)
+	if err != nil {
+		return nil, err
+	}
+
 	vols := make([]*VolumeResult, len(volumes))
 	for i, v := range volumes {
-		vols[i] = GetVolume(v)
+		vols[i] = getVolumeWithIllustrations(v, len(illustrationsByVolume[v.Id]) > 0)
+		// 目录页要在卷下面直接铺开插画，这里一并返回
+		vols[i].Illustrations = getIllustrationList(illustrationsByVolume[v.Id], v.Cover)
 	}
 
 	dt := map[string]any{

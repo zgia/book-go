@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"zgia.net/book/internal/covers"
 	"zgia.net/book/internal/db"
@@ -44,6 +45,22 @@ func BookCoverPath(book *db.Book) string {
 // VolumeCoverPath 返回卷封面当前的访问路径。
 func VolumeCoverPath(volume *db.Volume) string {
 	return VolumeCoverURL(volume.BookID, volume.Id, volume.Cover)
+}
+
+// VolumeCoverPathStrict 是启用插画之后的封面解析：
+// 卷有插画记录时，cover 列就是唯一依据（空表示没选封面），
+// 不再回退到约定命名的旧文件，否则删掉插画封面后旧图又会冒出来。
+func VolumeCoverPathStrict(volume *db.Volume) string {
+	total, err := db.CountVolumeIllustrations(volume.Id)
+	if err != nil || total == 0 {
+		// 没有插画（或查询失败）时保持旧行为，兼容手工放置的封面文件
+		return VolumeCoverPath(volume)
+	}
+
+	if volume.Cover == "" {
+		return ""
+	}
+	return filepath.ToSlash(strings.SplitN(volume.Cover, "?", 2)[0])
 }
 
 // VolumeCoverURL 根据库里的 cover 列与磁盘上的实际文件决定卷封面路径。
@@ -163,6 +180,9 @@ func RemoveBookCovers(bookid int64) {
 	if _, err := covers.Remove(covers.BookDir(), covers.BookName(bookid, "")); err != nil {
 		log.Warnf("remove cover of book(%d): %v", bookid, err)
 	}
+
+	// 卷插画的展示版在卷目录下，原图在私有目录，两边都要清
+	RemoveAllVolumeIllustrations(bookid)
 
 	dir := covers.VolumeDir(bookid)
 	if !util.IsDir(dir) {

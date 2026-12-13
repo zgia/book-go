@@ -175,6 +175,14 @@ MAX_SIZE = 100
 MAX_AGE = 7
 MAX_BACKUPS = 10
 
+[illustrations]
+ORIGIN_PATH =                  ; private dir for original images; default <WORK DIR>/private/illustrations
+MAX_ORIGIN_SIZE = 10240        ; KB per original
+MAX_BATCH = 10                 ; images per upload
+MAX_MEMORY = 110               ; MB per upload request
+DISPLAY_EDGE = 1600            ; display version longest edge
+QUALITY = 82                   ; display version webp quality
+
 [i18n]
 LANGS = en-US,zh-CN
 NAMES = English,简体中文
@@ -284,6 +292,30 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
   its cover and the whole `volume/<book_id>/` directory.
 - Readers prefer the stored path and fall back to the conventional path when the column
   is empty, so images placed by hand with the right names show up without a DB update.
+
+### Volume illustrations
+- A volume has one cover plus N illustrations (typically 4-5). Every illustration
+  keeps two files:
+  - display version (public): `<covers>/volume/<book_id>/<volume_id>/illustrations/<file_id>.webp`,
+    resized so the longest edge is `DISPLAY_EDGE` (width for landscape, height for portrait)
+    and always encoded as WebP
+  - original (private): `<illustrations ORIGIN_PATH>/volume/<book_id>/<volume_id>/<file_id>.orig`,
+    byte-for-byte as uploaded, never served by nginx
+- `volume_illustration` (auto-created by `db.MigrateIllustration`) stores `file_id`,
+  title, caption and display size; order is natural (`id` asc), no manual sorting.
+- `volume.cover` holds the chosen illustration's display URL. Once a volume has
+  illustrations, an empty `cover` means "no cover chosen" — the old fallback to
+  `volume/<id>.jpg` no longer applies (see `VolumeCoverPathStrict`).
+- Endpoints (`read` for GET, `book_edit` for the rest):
+  `GET|POST /book/:book_id/volume/:volume_id/illustrations` (POST is multipart `files[]`,
+  up to `MAX_BATCH`), `PATCH|DELETE .../illustrations/:illust_id`,
+  `POST .../illustrations/:illust_id/cover`, and
+  `GET .../illustrations/:illust_id/origin` (the only way to read an original; returns
+  the private file, so the front end fetches it as a blob with the JWT).
+- Startup imports legacy single covers: each `volume.cover` pointing at
+  `volume/<book_id>/<volume_id>.jpg|png|webp` becomes an untitled illustration
+  (`file_id = legacy-<volume_id>-<name>`), and `volume.cover` is rewritten to its display
+  URL. The import is idempotent; covers whose file is missing are skipped.
 
 ### Additional Features
 - CORS (allow origins from `[http] ACCESS_CONTROL_ALLOW_ORIGIN`)
