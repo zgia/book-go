@@ -131,6 +131,10 @@ func routerBook(authMiddleware *jwt.GinJWTMiddleware) {
 			book.DELETE("/:book_id/cover", middleware.RequirePermission(db.PermissionBookEdit), DeleteBookCover)
 
 			book.GET("/:book_id/chapters", middleware.RequirePermission(db.PermissionRead), ListChapters)
+			book.GET("/:book_id/reading", middleware.RequirePermission(db.PermissionRead), GetBookReading)
+			book.POST("/:book_id/reading/position", middleware.RequirePermission(db.PermissionRead), SetBookReadingPosition)
+			book.POST("/:book_id/reading/bookmarks", middleware.RequirePermission(db.PermissionRead), AddBookReadingBookmark)
+			book.DELETE("/:book_id/reading/bookmarks/:bookmark_id", middleware.RequirePermission(db.PermissionRead), DeleteBookReadingBookmark)
 			book.GET("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionRead), GetChapter)
 			book.POST("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionBookEdit), UpdateChapter)
 			book.DELETE("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionBookDelete), DeleteChapter)

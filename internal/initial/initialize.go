@@ -30,6 +30,9 @@ func Initialize(customConf string) error {
 	if err := db.MigrateComment(); err != nil {
 		return fmt.Errorf("migrate comment table: %v", err)
 	}
+	if err := db.MigrateReading(); err != nil {
+		return fmt.Errorf("migrate reading tables: %w", err)
+	}
 
 	if err := db.MigrateChapterContentFormat(); err != nil {
 		return fmt.Errorf("migrate chapter content format: %w", err)

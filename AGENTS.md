@@ -277,6 +277,14 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
 - `DELETE /book/:book_id/chapter/:chapter_id/comments/:comment_id` soft-deletes a comment.
 - Startup runs an idempotent `db.MigrateComment()` that creates the `comment` table when absent.
 
+### Reading position and bookmarks
+
+- Startup creates `reading_position` and `reading_bookmark` for SQLite and MySQL.
+- `GET /book/:book_id/reading` returns `{position, bookmarks}` for the signed-in account. All reading endpoints require `read`.
+- `POST /book/:book_id/reading/position` accepts `kind` (`chapter` or `volume`), `id`, `paragraph`, and `observedAt` (Unix milliseconds). Paragraphs use zero-based rendered indexes, with `-1` for the beginning. Older updates leave newer positions intact.
+- `POST /book/:book_id/reading/bookmarks` accepts `chapterId`, `paragraph`, and `excerpt`. `DELETE /book/:book_id/reading/bookmarks/:bookmark_id` removes a bookmark for the signed-in account.
+- Both POST endpoints accept `importing=1` to import prior browser data without overwriting a server position or restoring a deleted bookmark.
+
 ### Covers
 - Book covers live at `<ROOT_PATH>/book/<book_id>.jpg|png|webp`, volume covers at
   `<ROOT_PATH>/volume/<book_id>/<volume_id>.jpg|png|webp`, served by the front end at
