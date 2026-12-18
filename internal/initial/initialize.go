@@ -31,6 +31,10 @@ func Initialize(customConf string) error {
 		return fmt.Errorf("migrate comment table: %v", err)
 	}
 
+	if err := db.MigrateChapterContentFormat(); err != nil {
+		return fmt.Errorf("migrate chapter content format: %w", err)
+	}
+
 	// 旧库补 volume_illustration 表（卷插画）；并把已有的卷封面导入为无标题插画。
 	if err := db.MigrateIllustration(); err != nil {
 		return fmt.Errorf("migrate illustration table: %v", err)

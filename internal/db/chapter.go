@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -8,15 +9,36 @@ import (
 	"zgia.net/book/internal/util"
 )
 
+const (
+	ChapterFormatText     = "text"
+	ChapterFormatMarkdown = "markdown"
+)
+
 type Chapter struct {
-	Id        int64 `xorm:"pk autoincr"`
-	BookID    int64 `xorm:"notnull default 0"`
-	VolumeID  int64 `xorm:"notnull default 0"`
-	WordCount int64 `xorm:"notnull default 0"`
-	Title     string
-	CreatedAt time.Time `xorm:"created notnull"`
-	UpdatedAt time.Time `xorm:"updated notnull"`
-	DeletedAt time.Time `xorm:"deleted null"`
+	Id            int64 `xorm:"pk autoincr"`
+	BookID        int64 `xorm:"notnull default 0"`
+	VolumeID      int64 `xorm:"notnull default 0"`
+	WordCount     int64 `xorm:"notnull default 0"`
+	Title         string
+	ContentFormat string    `json:"content_format,omitempty" xorm:"varchar(8) notnull default 'text'"`
+	CreatedAt     time.Time `xorm:"created notnull"`
+	UpdatedAt     time.Time `xorm:"updated notnull"`
+	DeletedAt     time.Time `xorm:"deleted null"`
+}
+
+func MigrateChapterContentFormat() error {
+	exists, err := x.IsTableExist(new(Chapter))
+	if err != nil || !exists {
+		return err
+	}
+
+	exists, err = x.Dialect().IsColumnExist(x.DB(), context.Background(), "chapter", "content_format")
+	if err != nil || exists {
+		return err
+	}
+
+	_, err = x.Exec("ALTER TABLE chapter ADD COLUMN content_format VARCHAR(8) NOT NULL DEFAULT 'text'")
+	return err
 }
 
 type Content struct {
@@ -61,9 +83,10 @@ func QueryChapter(bookid, chapterid int64, next int) (map[string]any, error) {
 	log.Infof("QueryChapter: %#v", chapter)
 
 	current := map[string]any{
-		"id":         chapter.Id,
-		"title":      chapter.Title,
-		"created_at": chapter.CreatedAt,
+		"id":             chapter.Id,
+		"title":          chapter.Title,
+		"created_at":     chapter.CreatedAt,
+		"content_format": chapter.ContentFormat,
 	}
 
 	// 卷
@@ -154,6 +177,9 @@ func UpdateChapter(chapterid int64, chapter *Chapter, content *Content) (int64, 
 	book := &Book{}
 
 	if chapterid == 0 {
+		if chapter.ContentFormat == "" {
+			chapter.ContentFormat = ChapterFormatText
+		}
 		_, err = sess.Insert(chapter)
 		if err != nil {
 			sess.Rollback()

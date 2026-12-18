@@ -26,10 +26,12 @@ func GetVolumeChapters(c *gin.Context) {
 		return
 	}
 
-	content := models.GetVolumeChapters(book, chapters)
+	if c.Query("structured") == "1" {
+		Json200(c, gin.H{"chapters": chapters})
+		return
+	}
 
-	data := map[string]string{"content": content}
-	Json200(c, data)
+	Json200(c, gin.H{"content": models.GetVolumeChapters(book, chapters)})
 }
 
 func ChapterExists(c *gin.Context, bookid, chapterid int64) map[string]any {
@@ -119,6 +121,12 @@ func UpdateChapter(c *gin.Context) {
 		return
 	}
 
+	contentFormat, provided := c.GetPostForm("content_format")
+	if provided && contentFormat != db.ChapterFormatText && contentFormat != db.ChapterFormatMarkdown {
+		Json400(c, "Invalid chapter content_format")
+		return
+	}
+
 	// 检查章节是否存在（更新时）
 	if chapterid > 0 {
 		chapter := ChapterExists(c, bookid, chapterid)
@@ -129,10 +137,11 @@ func UpdateChapter(c *gin.Context) {
 
 	content := &db.Content{Txt: postCont}
 	chapter := &db.Chapter{
-		Title:     title,
-		BookID:    bookid,
-		VolumeID:  util.ParamInt64(c.PostForm("volume_id")),
-		WordCount: int64(len([]rune(postCont))),
+		Title:         title,
+		BookID:        bookid,
+		VolumeID:      util.ParamInt64(c.PostForm("volume_id")),
+		WordCount:     int64(len([]rune(postCont))),
+		ContentFormat: contentFormat,
 	}
 
 	chapterid, err := db.UpdateChapter(chapterid, chapter, content)
