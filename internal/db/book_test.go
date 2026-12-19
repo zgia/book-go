@@ -5,9 +5,49 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"zgia.net/book/internal/conf"
 	log "zgia.net/book/internal/logger"
 )
+
+func TestBookListLatestVolume(t *testing.T) {
+	setupCommentTestDB(t)
+	require.NoError(t, x.Sync2(new(Book), new(Author), new(Volume)))
+	_, err := x.Insert(
+		&Book{Id: 1, Title: "单卷", Latest: "后记"},
+		&Book{Id: 2, Title: "多卷", Latest: "后记"},
+		&Book{Id: 3, Title: "完本", Latest: "后记", IsFinished: 1},
+		&Book{Id: 4, Title: "已删除图书", Latest: "后记"},
+		&Volume{Id: 1, BookID: 1, Title: "自定义卷名"},
+		&Volume{Id: 2, BookID: 1, Title: "已删除卷"},
+		&Volume{Id: 3, BookID: 2, Title: "第一卷"},
+		&Volume{Id: 4, BookID: 2, Title: "第二卷"},
+		&Volume{Id: 5, BookID: 2, Title: "空卷"},
+		&Volume{Id: 6, BookID: 3, Title: "上卷"},
+		&Volume{Id: 7, BookID: 3, Title: "下卷"},
+		&Chapter{Id: 1, BookID: 1, VolumeID: 1, Title: "后记"},
+		&Chapter{Id: 2, BookID: 2, VolumeID: 3, Title: "后记"},
+		&Chapter{Id: 3, BookID: 2, VolumeID: 4, Title: "后记"},
+		&Chapter{Id: 4, BookID: 2, VolumeID: 3, Title: "后记"},
+		&Chapter{Id: 5, BookID: 3, VolumeID: 7, Title: "后记"},
+	)
+	require.NoError(t, err)
+	_, err = x.ID(2).Delete(new(Volume))
+	require.NoError(t, err)
+	_, err = x.ID(4).Delete(new(Chapter))
+	require.NoError(t, err)
+	_, err = x.ID(4).Delete(new(Book))
+	require.NoError(t, err)
+
+	books, err := QueryBooks(1, "", "", "id", "ascending", "")
+	require.NoError(t, err)
+	require.Len(t, books, 3)
+	require.Empty(t, books[0].LatestVolumeTitle)
+	require.Equal(t, "第二卷", books[1].LatestVolumeTitle)
+	require.Equal(t, "后记", books[1].Latest)
+	require.Empty(t, books[2].LatestVolumeTitle)
+}
 
 // 临时复现用例：编辑图书（只提交表单里的字段）后，字数不应被清空。
 func TestUpdateBookKeepsWordCount(t *testing.T) {

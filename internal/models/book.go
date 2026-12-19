@@ -24,6 +24,9 @@ type BookResult struct {
 	IsFinished       int64  `json:"is_finished"`
 	Latest           string `json:"latest"`
 	Rate             int64  `json:"rate"`
+
+	// 仅多卷连载的列表项返回。
+	LatestVolumeTitle string `json:"latest_volume_title,omitempty"`
 }
 
 // 搜索返回
@@ -81,7 +84,8 @@ func ListBooks(page int, words, searchMode, orderby, direction, rate string) (*P
 	bs := make([]*BookResult, len(books))
 
 	for i, v := range books {
-		bs[i] = GetBook(v)
+		bs[i] = GetBook(&v.Book)
+		bs[i].LatestVolumeTitle = v.LatestVolumeTitle
 	}
 
 	total, err := db.CountBooks(words, searchMode, rate)

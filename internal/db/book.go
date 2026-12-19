@@ -65,16 +65,30 @@ func CountBooks(words, searchMode, rate string) (int64, error) {
 
 }
 
-// ListBooks returns number of books in given page.
-func QueryBooks(page int, words, searchMode, orderby, direction, rate string) ([]*Book, error) {
+type BookListItem struct {
+	Book              `xorm:"extends"`
+	LatestVolumeTitle string
+}
+
+// QueryBooks returns one page of books with their latest volume titles.
+func QueryBooks(page int, words, searchMode, orderby, direction, rate string) ([]*BookListItem, error) {
 	// Validate page number
 	if page < 1 {
 		page = 1
 	}
 	pageSize := conf.PageSize(0)
-	books := make([]*Book, 0, pageSize)
+	books := make([]*BookListItem, 0, pageSize)
 
-	session := x.Table("book").Join("LEFT", "author AS au", "book.author_id = au.id").Select("book.*,au.name AS author,au.former_name AS author_former_name")
+	// 与目录页一致：仅多卷连载显示卷名，同名章节取最近添加的一章。
+	session := x.Table("book").Join("LEFT", "author AS au", "book.author_id = au.id").Select(`
+		book.*, au.name AS author, au.former_name AS author_former_name,
+		(SELECT v.title
+		 FROM chapter c JOIN volume v ON v.id = c.volume_id AND v.book_id = c.book_id
+		 WHERE book.is_finished = 0 AND c.book_id = book.id AND c.title = book.latest
+		   AND c.deleted_at IS NULL AND v.deleted_at IS NULL
+		   AND EXISTS (SELECT 1 FROM volume other
+		               WHERE other.book_id = v.book_id AND other.id <> v.id AND other.deleted_at IS NULL)
+		 ORDER BY c.id DESC LIMIT 1) AS latest_volume_title`)
 	condition(session, words, searchMode, rate)
 
 	// 排序
