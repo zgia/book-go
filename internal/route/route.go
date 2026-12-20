@@ -136,6 +136,7 @@ func routerBook(authMiddleware *jwt.GinJWTMiddleware) {
 			book.POST("/:book_id/reading/bookmarks", middleware.RequirePermission(db.PermissionRead), AddBookReadingBookmark)
 			book.DELETE("/:book_id/reading/bookmarks/:bookmark_id", middleware.RequirePermission(db.PermissionRead), DeleteBookReadingBookmark)
 			book.GET("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionRead), GetChapter)
+			book.POST("/:book_id/chapter/:chapter_id/ask", middleware.RequirePermission(db.PermissionRead), AskChapter)
 			book.POST("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionBookEdit), UpdateChapter)
 			book.DELETE("/:book_id/chapter/:chapter_id", middleware.RequirePermission(db.PermissionBookDelete), DeleteChapter)
 
@@ -228,7 +229,7 @@ func newGin() {
 
 	// GZIP
 	if conf.Server.EnableGzip {
-		g.Use(gzip.Gzip(gzip.DefaultCompression))
+		g.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPathsRegexs([]string{`^/book/[^/]+/chapter/[^/]+/ask$`})))
 	}
 
 	// CORS

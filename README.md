@@ -348,13 +348,21 @@ Authorization: Bearer <token>
 | `/author` | 是 | `GET /author/index`、`GET /author/:author_id`、`POST /author/:author_id`、`DELETE /author/:author_id` |
 | `/cnf` | 是 | `GET /cnf/categories`、`POST /cnf/category/:category_id`、`DELETE /cnf/category/:category_id` |
 
-响应统一为 JSON：
+除流式接口外，常规 JSON 响应格式如下。
 
 ```json
 { "code": 0, "msg": "route.GetBook", "data": { } }
 ```
 
 `code` 为 0 表示成功；失败时 `code` 为 HTTP 状态码（如 401、404、500）。
+
+### 本章助手
+
+在运行 book-go 的机器上启动 Ollama，并用 `ollama pull qwen3.5:4b` 安装模型。服务只访问本机 `http://127.0.0.1:11434/api/chat`，无需把 Ollama 端口开放给浏览器。
+
+`POST /book/:book_id/chapter/:chapter_id/ask` 需要 `read` 权限。用表单字段 `prompt` 提交 1 至 2000 字的问题。后端校验章节归属并读取正文。超过 2 万字符时会分段提取与问题相关的要点，再汇总回答。
+
+成功建立连接后，响应类型为 `application/x-ndjson`，每行一个 JSON 对象。空对象 `{}` 用于保持连接。分段进度包含 `part` 和 `total`，回答增量在 `content` 中。收到 `{"done":true}` 表示结束。流中出现 `error` 时，可能的值为 `unavailable`、`length` 或 `interrupted`。客户端断开连接会取消模型请求。
 
 ## 开发与测试
 
