@@ -160,6 +160,9 @@ JWT_SECRET_KEY = <change-me>
 RESPONSE_ITEMS = 10
 MAX_RESPONSE_ITEMS = 50
 
+[ollama]
+MODELS = qwen3.5:4b            ; comma-separated local models, first is default, empty disables the assistant
+
 [covers]
 ROOT_PATH =                    ; cover root; default: <WORK DIR>/public/images/covers
 MAX_SIZE = 5120                ; max size (KB) of one uploaded cover

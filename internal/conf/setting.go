@@ -175,6 +175,8 @@ func Init(customConf string) error {
 		return errors.Wrap(err, "mapping [illustrations] section")
 	}
 
+	OllamaModels = parseOllamaModels(File.Section("ollama").Key("MODELS").String())
+
 	if Covers.MaxSize <= 0 {
 		Covers.MaxSize = 5 * 1024
 	}
@@ -206,6 +208,29 @@ var (
 	logDir     string
 	logDirOnce sync.Once
 )
+
+func parseOllamaModels(value string) []string {
+	models := []string{}
+	seen := make(map[string]bool)
+	for _, item := range strings.Split(value, ",") {
+		name := strings.TrimSpace(item)
+		if name != "" && !seen[name] {
+			models = append(models, name)
+			seen[name] = true
+		}
+	}
+	return models
+}
+
+// OllamaModel 兼容未传模型的已有客户端，只允许调用配置中的模型。
+func OllamaModel(requested string) (string, bool) {
+	for _, model := range OllamaModels {
+		if requested == "" || model == requested {
+			return model, true
+		}
+	}
+	return "", false
+}
 
 func LogDir() string {
 	logDirOnce.Do(func() {

@@ -115,9 +115,10 @@ func GlobalOptions(c *gin.Context) {
 	}
 
 	data := map[string]any{
-		"pagesize":   conf.PageSize(0),
-		"categories": categories,
-		"book_count": bookCount,
+		"pagesize":      conf.PageSize(0),
+		"categories":    categories,
+		"book_count":    bookCount,
+		"ollama_models": conf.OllamaModels,
 	}
 
 	Json200(c, data)

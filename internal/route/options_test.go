@@ -54,14 +54,16 @@ func TestGlobalOptionsCountsAllBooks(t *testing.T) {
 		t.Helper()
 		var options struct {
 			Data struct {
-				BookCount  *int64 `json:"book_count"`
-				Categories []struct {
+				OllamaModels []string `json:"ollama_models"`
+				BookCount    *int64   `json:"book_count"`
+				Categories   []struct {
 					BookCount int64 `json:"book_count"`
 				} `json:"categories"`
 			} `json:"data"`
 		}
 		res := request(http.MethodGet, "/options", nil)
 		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &options))
+		require.Equal(t, []string{"qwen3.5:4b"}, options.Data.OllamaModels)
 		require.NotNil(t, options.Data.BookCount, "响应缺少图书总数")
 		require.Equal(t, total, *options.Data.BookCount)
 		require.Len(t, options.Data.Categories, 1)

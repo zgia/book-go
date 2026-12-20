@@ -42,6 +42,9 @@ var (
 		MaxResponseItems int
 	}
 
+	// 本章助手可用的本地模型，首项为默认模型。
+	OllamaModels []string
+
 	// Cover settings
 	Covers struct {
 		// 封面根目录，前端以 /images/covers/** 访问。

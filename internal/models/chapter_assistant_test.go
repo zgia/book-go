@@ -34,7 +34,7 @@ func TestAskLongChapter(t *testing.T) {
 		if !assert.NoError(t, json.NewDecoder(r.Body).Decode(&req)) || !assert.Len(t, req.Messages, 2) {
 			return
 		}
-		assert.Equal(t, "qwen3.5:4b", req.Model)
+		assert.Equal(t, "local/example:4B", req.Model)
 		assert.True(t, req.Stream)
 		assert.False(t, req.Think)
 		input := req.Messages[1].Content
@@ -57,7 +57,7 @@ func TestAskLongChapter(t *testing.T) {
 	}))
 	defer server.Close()
 	var got []ChapterReply
-	err := askChapter(context.Background(), server.URL, "季节", first+last, "请概括", func(r ChapterReply) { got = append(got, r) })
+	err := chapterAssistant{url: server.URL, model: "local/example:4B"}.ask(context.Background(), "季节", first+last, "请概括", func(r ChapterReply) { got = append(got, r) })
 	require.NoError(t, err)
 	assert.Equal(t, []ChapterReply{{Part: 1, Total: 2}, {Part: 2, Total: 2}, {Content: "春"}, {Content: "秋"}}, got)
 }
@@ -73,7 +73,7 @@ func TestAskChapterIncomplete(t *testing.T) {
 		{`{"done":true,"done_reason":"length"}`, ErrModelLength},
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, tc.data) }))
-		err := askChapter(context.Background(), server.URL, "章", "文", "问", func(ChapterReply) {})
+		err := chapterAssistant{url: server.URL, model: "local/example:4B"}.ask(context.Background(), "章", "文", "问", func(ChapterReply) {})
 		server.Close()
 		assert.ErrorIs(t, err, tc.want)
 	}
@@ -93,7 +93,7 @@ func TestAskChapterCancelWhileStreaming(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	err := askChapter(ctx, server.URL, "章", "文", "问", func(r ChapterReply) {
+	err := chapterAssistant{url: server.URL, model: "local/example:4B"}.ask(ctx, "章", "文", "问", func(r ChapterReply) {
 		assert.Equal(t, "开头", r.Content)
 		cancel()
 	})

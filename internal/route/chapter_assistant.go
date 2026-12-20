@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"zgia.net/book/internal/conf"
 	"zgia.net/book/internal/db"
 	"zgia.net/book/internal/models"
 	"zgia.net/book/internal/util"
@@ -22,6 +23,11 @@ func AskChapter(c *gin.Context) {
 	prompt := strings.TrimSpace(c.PostForm("prompt"))
 	if prompt == "" || utf8.RuneCountInString(prompt) > 2000 {
 		Json400(c, "请输入 1 至 2000 字的问题")
+		return
+	}
+	model, ok := conf.OllamaModel(strings.TrimSpace(c.PostForm("model")))
+	if !ok {
+		Json400(c, "所选模型不可用，请刷新页面后重试")
 		return
 	}
 	if bookID <= 0 || chapterID <= 0 {
@@ -49,10 +55,10 @@ func AskChapter(c *gin.Context) {
 		Json400(c, "本章没有正文")
 		return
 	}
-	streamChapterReply(c, chapter.Title, content, prompt)
+	streamChapterReply(c, model, chapter.Title, content, prompt)
 }
 
-func streamChapterReply(c *gin.Context, title, content, prompt string) {
+func streamChapterReply(c *gin.Context, model, title, content, prompt string) {
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
 
@@ -77,7 +83,7 @@ func streamChapterReply(c *gin.Context, title, content, prompt string) {
 	replies := make(chan models.ChapterReply)
 	finished := make(chan error, 1)
 	go func() {
-		finished <- models.AskChapter(ctx, title, content, prompt, func(reply models.ChapterReply) {
+		finished <- models.AskChapter(ctx, model, title, content, prompt, func(reply models.ChapterReply) {
 			select {
 			case replies <- reply:
 			case <-ctx.Done():

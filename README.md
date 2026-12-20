@@ -358,7 +358,16 @@ Authorization: Bearer <token>
 
 ### 本章助手
 
-在运行 book-go 的机器上启动 Ollama，并用 `ollama pull qwen3.5:4b` 安装模型。服务只访问本机 `http://127.0.0.1:11434/api/chat`，无需把 Ollama 端口开放给浏览器。
+在运行 book-go 的机器上启动 Ollama，用 `ollama list` 查看已安装的模型。将可用的本地对话模型名称填入 `custom/conf/app.ini`，重启 book-go 并刷新阅读页。
+
+```ini
+[ollama]
+MODELS = qwen3.5:4b, qwen3.5:9b
+```
+
+用英文逗号分隔多个模型，第一项为默认值。未配置时默认使用 `qwen3.5:4b`，显式留空可关闭本章助手。服务访问本机 `http://127.0.0.1:11434/api/chat`，无需开放 Ollama 端口。
+
+`GET /options` 返回有序的 `ollama_models` 列表。提问时可在表单字段 `model` 中指定列表里的模型，省略时用第一项。
 
 `POST /book/:book_id/chapter/:chapter_id/ask` 需要 `read` 权限。用表单字段 `prompt` 提交 1 至 2000 字的问题。后端校验章节归属并读取正文。超过 2 万字符时会分段提取与问题相关的要点，再汇总回答。
 
