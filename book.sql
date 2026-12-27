@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS `category` (
 CREATE TABLE IF NOT EXISTS `volume` (
   `id`         BIGINT       NOT NULL AUTO_INCREMENT,
   `book_id`    BIGINT       NOT NULL DEFAULT 0,
+  `sort_order` INT          NOT NULL DEFAULT 0,
   `title`      VARCHAR(255) NOT NULL DEFAULT '',
   `summary`    TEXT         NULL,
   `cover`      VARCHAR(255) NULL DEFAULT '',

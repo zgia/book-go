@@ -424,6 +424,12 @@ go tool pprof -http=:9966 log/cpu.pprof   # Web 查看（需 brew install graphv
 
 ![gogs-brand](https://user-images.githubusercontent.com/2946214/146899259-6a8b58ad-8d6e-40d2-ab02-79dc6aadabbf.png)
 
+## 卷顺序
+
+`POST /book/:book_id/volume/:volume_id` 支持可选表单字段 `position`，表示保存后该卷在本书目录中的位置，从 1 开始。省略时新卷追加到末尾，编辑已有卷保留原位。超出范围返回 400，卷信息和位置一起回滚。
+
+卷列表和目录按阅读顺序返回，数组下标加 1 即当前卷位置。启动时自动补充 `volume.sort_order`，默认值 0 表示按 ID 追加到已排序的卷之后。整书导出沿用目录顺序，跨卷翻页跳过空卷。
+
 ## 卷封面与插画
 
 每张插画在 `[covers] ROOT_PATH/volume/<图书ID>/<卷ID>/` 下保存两份文件。原图位于 `orig/<file_id>.jpg|png|webp`，按内容识别格式并原样保存。公开展示图位于 `illustrations/<file_id>.webp`。上传卷封面会新增插画，并把展示图地址写入 `volume.cover`。取消封面时保留插画。

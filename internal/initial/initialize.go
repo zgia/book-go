@@ -34,6 +34,9 @@ func Initialize(customConf string) error {
 		return fmt.Errorf("migrate reading tables: %w", err)
 	}
 
+	if err := db.MigrateVolumeOrder(); err != nil {
+		return fmt.Errorf("migrate volume order: %w", err)
+	}
 	if err := db.MigrateChapterContentFormat(); err != nil {
 		return fmt.Errorf("migrate chapter content format: %w", err)
 	}

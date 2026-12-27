@@ -1,7 +1,9 @@
 package route
 
 import (
+	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -103,7 +105,21 @@ func UpdateVolume(c *gin.Context) {
 		Summary: c.PostForm("summary"),
 	}
 
-	volumeid, err := db.UpdateVolume(volumeid, volume)
+	var position int
+	if raw, ok := c.GetPostForm("position"); ok {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			Json400(c, "Volume position must be a positive integer")
+			return
+		}
+		position = n
+	}
+
+	volumeid, err := db.UpdateVolume(volumeid, volume, position)
+	if errors.Is(err, db.ErrVolumePosition) {
+		Json400(c, "Volume position out of range")
+		return
+	}
 	if err != nil {
 		Json500(c, fmt.Sprintf("Update volume(%v): %s", volume.Title, err.Error()))
 		return

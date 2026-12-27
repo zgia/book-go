@@ -110,37 +110,42 @@ func QueryChapter(bookid, chapterid int64, next int) (map[string]any, error) {
 
 	// 前一篇，后一篇，用于阅读时翻页
 	if next != 0 {
-
-		volumes, _ := QueryVolumes(chapter.BookID)
-		log.Infof("Volumes: %#v", volumes)
-		prevVolId, nextVolId := util.GetPrevNextId(volumes, chapter.VolumeID)
-
-		log.Infof("prevVolId= %d, nextVolId= %d", prevVolId, nextVolId)
-
-		// 下一篇
-		nextc := &Chapter{}
-
-		// 先检查同一卷内的
-		has, err = x.Where("id>?", chapterid).And("book_id=?", chapter.BookID).And("volume_id=?", chapter.VolumeID).Asc("id").Get(nextc)
-		if has && err == nil {
-			data["next"] = map[string]any{"id": nextc.Id, "title": nextc.Title}
-		} else if nextVolId != 0 {
-			has, err = x.Where("book_id=?", chapter.BookID).And("volume_id=?", nextVolId).Asc("id").Get(nextc)
-			if has && err == nil {
-				data["next"] = map[string]any{"id": nextc.Id, "title": nextc.Title}
+		prev, following := &Chapter{}, &Chapter{}
+		hasPrev, err := x.Where("id<? AND book_id=? AND volume_id=?", chapterid, bookid, chapter.VolumeID).Desc("id").Get(prev)
+		if err != nil {
+			return nil, err
+		}
+		hasNext, err := x.Where("id>? AND book_id=? AND volume_id=?", chapterid, bookid, chapter.VolumeID).Asc("id").Get(following)
+		if err != nil {
+			return nil, err
+		}
+		if chapter.VolumeID != 0 && (!hasPrev || !hasNext) {
+			// 到卷首或卷末才查相邻卷，跳过尚未录入章节的卷。
+			var volumes []*Volume
+			err = x.Where("book_id=? AND id IN (SELECT volume_id FROM chapter WHERE book_id=? AND deleted_at IS NULL)", bookid, bookid).
+				Cols("id").OrderBy(volumeOrder).Find(&volumes)
+			if err != nil {
+				return nil, err
+			}
+			prevID, nextID := util.GetPrevNextId(volumes, chapter.VolumeID)
+			if !hasPrev && prevID != 0 {
+				hasPrev, err = x.Where("book_id=? AND volume_id=?", bookid, prevID).Desc("id").Get(prev)
+				if err != nil {
+					return nil, err
+				}
+			}
+			if !hasNext && nextID != 0 {
+				hasNext, err = x.Where("book_id=? AND volume_id=?", bookid, nextID).Asc("id").Get(following)
+				if err != nil {
+					return nil, err
+				}
 			}
 		}
-
-		prevc := &Chapter{}
-		// 先检查同一卷内的
-		has, err = x.Where("id<?", chapterid).And("book_id=?", chapter.BookID).And("volume_id=?", chapter.VolumeID).Desc("id").Get(prevc)
-		if has && err == nil {
-			data["prev"] = map[string]any{"id": prevc.Id, "title": prevc.Title}
-		} else if prevVolId != 0 {
-			has, err = x.Where("book_id=?", chapter.BookID).And("volume_id=?", prevVolId).Desc("id").Get(prevc)
-			if has && err == nil {
-				data["prev"] = map[string]any{"id": prevc.Id, "title": prevc.Title}
-			}
+		if hasPrev {
+			data["prev"] = map[string]any{"id": prev.Id, "title": prev.Title}
+		}
+		if hasNext {
+			data["next"] = map[string]any{"id": following.Id, "title": following.Title}
 		}
 	}
 

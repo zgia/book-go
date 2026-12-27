@@ -186,11 +186,11 @@ func QueryVolumeChapters(bookid, volumeid int64) ([]map[string]string, error) {
 }
 
 func QueryAllChapters(bookid int64) ([]map[string]string, error) {
-	chapters_sql := "SELECT txt AS content,cha.title,vol.title AS volume_title " +
+	chapters_sql := "SELECT txt AS content,cha.title,volume.title AS volume_title " +
 		"FROM chapter AS cha " +
 		"INNER JOIN content AS content ON cha.id=content.chapter_id " +
-		"INNER JOIN volume AS vol ON vol.id=cha.volume_id " +
-		"WHERE cha.book_id=? AND cha.deleted_at IS NULL ORDER BY cha.id"
+		"INNER JOIN volume ON volume.id=cha.volume_id AND volume.book_id=cha.book_id " +
+		"WHERE cha.book_id=? AND cha.deleted_at IS NULL AND volume.deleted_at IS NULL ORDER BY " + volumeOrder + ", cha.id"
 
 	var results []map[string]string
 
