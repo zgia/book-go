@@ -3,10 +3,10 @@
 // 每张插画有两份文件：
 //
 //	展示版（公开）  <covers>/volume/<book_id>/<volume_id>/illustrations/<file_id>.webp
-//	原图（私有）    <origin>/volume/<book_id>/<volume_id>/<file_id>.orig
+//	原图（私有）    <covers>/volume/<book_id>/<volume_id>/orig/<file_id>.jpg|png|webp
 //
 // 展示版按长边 DISPLAY_EDGE 等比缩放并统一编码为 WebP，供列表和大图浏览使用；
-// 原图原样保存，只能通过鉴权接口读取（nginx 不直接暴露 ORIGIN_PATH）。
+// 原图原样保存，只能通过鉴权接口读取（静态服务禁止访问 orig/）。
 package illustrations
 
 import (
@@ -26,7 +26,6 @@ import (
 
 	"zgia.net/book/internal/conf"
 	"zgia.net/book/internal/covers"
-	"zgia.net/book/internal/util"
 
 	// 注册解码器：image.Decode 只认显式导入过的格式
 	_ "golang.org/x/image/webp"
@@ -38,9 +37,6 @@ import (
 const (
 	// DisplayExt 是展示版的扩展名，统一为 webp。
 	DisplayExt = ".webp"
-	// OriginExt 是私有目录里原图的扩展名（保留原始格式，仅以此后缀存储）。
-	OriginExt = ".orig"
-
 	// DisplaysDir 是插画在卷目录下的子目录名。
 	DisplaysDir = "illustrations"
 )
@@ -78,29 +74,20 @@ func Quality() int {
 	return conf.Illustrations.Quality
 }
 
-// OriginRoot 返回原图私有根目录（不保证存在）。
-func OriginRoot() string {
-	path := conf.Illustrations.OriginPath
-	if path == "" {
-		path = filepath.Join("private", "illustrations")
-	}
-	return util.EnsureAbs(filepath.Clean(path))
-}
-
 // VolumeDisplaysDir 返回某卷插画展示版目录：<covers>/volume/<book_id>/<volume_id>/illustrations。
 func VolumeDisplaysDir(bookid, volumeid int64) string {
 	return filepath.Join(volumeBase(bookid, volumeid), DisplaysDir)
 }
 
-// VolumeDir 返回某卷插画的卷目录：<covers>/volume/<book_id>/<volume_id>。
-// 封面文件也放在这一层，与插画目录并列。
+// volumeBase 返回某卷插画的卷目录：<covers>/volume/<book_id>/<volume_id>。
+// 原图和展示图分别放在 orig 和 illustrations。
 func volumeBase(bookid, volumeid int64) string {
 	return filepath.Join(covers.Root(), "volume", formatID(bookid), formatID(volumeid))
 }
 
 // OriginDir 返回某卷原图的私有目录。
 func OriginDir(bookid, volumeid int64) string {
-	return filepath.Join(OriginRoot(), "volume", formatID(bookid), formatID(volumeid))
+	return filepath.Join(volumeBase(bookid, volumeid), "orig")
 }
 
 // DisplayPath 返回展示版文件的绝对路径。
@@ -108,9 +95,14 @@ func DisplayPath(bookid, volumeid int64, fileID string) string {
 	return filepath.Join(VolumeDisplaysDir(bookid, volumeid), fileID+DisplayExt)
 }
 
-// OriginPathFor 返回原图文件的绝对路径。
-func OriginPathFor(bookid, volumeid int64, fileID string) string {
-	return filepath.Join(OriginDir(bookid, volumeid), fileID+OriginExt)
+// FindOrigin 按上传内容对应的真实扩展名查找原图。
+func FindOrigin(bookid, volumeid int64, fileID string) (string, bool) {
+	dir := OriginDir(bookid, volumeid)
+	ext, ok := covers.Find(dir, fileID)
+	if !ok {
+		return "", false
+	}
+	return filepath.Join(dir, fileID+ext), true
 }
 
 // DisplayURL 返回展示版的访问地址。
@@ -147,7 +139,11 @@ func Save(bookid, volumeid int64, fileID string, head []byte, rest io.Reader) (*
 
 	// 原图：先落到临时文件，再改名，避免读到半截文件
 	originDir := OriginDir(bookid, volumeid)
-	if err := os.MkdirAll(originDir, 0o755); err != nil {
+	// 共享上级目录还要供静态服务器读取展示图。
+	if err := os.MkdirAll(filepath.Dir(originDir), 0755); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(originDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create origin dir: %w", err)
 	}
 
@@ -167,11 +163,10 @@ func Save(bookid, volumeid int64, fileID string, head []byte, rest io.Reader) (*
 		return nil, fmt.Errorf("close origin: %w", err)
 	}
 
-	originPath := OriginPathFor(bookid, volumeid, fileID)
+	originPath := filepath.Join(originDir, fileID+ext)
 	if err := os.Rename(tmpName, originPath); err != nil {
 		return nil, fmt.Errorf("rename origin: %w", err)
 	}
-	_ = os.Chmod(originPath, 0o644)
 
 	// 展示版：解码 → 等比缩放到长边 DisplayEdge → 编码 WebP
 	img, err := decodeFile(originPath, ext)
@@ -256,18 +251,13 @@ func ScaleToEdge(img image.Image, edge int) image.Image {
 	return dst
 }
 
-// Remove 删除一张插画的展示版与原图，返回是否删除成功（文件不存在视为成功）。
+// Remove 删除单张插画，缺失的文件不影响另一份的清理。
 func Remove(bookid, volumeid int64, fileID string) error {
-	var firstErr error
-	for _, path := range []string{
-		DisplayPath(bookid, volumeid, fileID),
-		OriginPathFor(bookid, volumeid, fileID),
-	} {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) && firstErr == nil {
-			firstErr = fmt.Errorf("remove %s: %w", path, err)
-		}
+	_, err := covers.Remove(OriginDir(bookid, volumeid), fileID)
+	if e := os.Remove(DisplayPath(bookid, volumeid, fileID)); e != nil && !os.IsNotExist(e) {
+		return errors.Join(err, e)
 	}
-	return firstErr
+	return err
 }
 
 // RemoveVolume 删除某卷的全部插画文件（展示版目录 + 原图目录）。
@@ -278,47 +268,6 @@ func RemoveVolume(bookid, volumeid int64) {
 	_ = os.RemoveAll(originDir)
 	// 顺手清理可能已经空的上级目录
 	_ = os.Remove(filepath.Dir(originDir))
-}
-
-// RemoveBook 删除一本书下所有卷的插画文件。
-func RemoveBook(bookid int64) error {
-	id := formatID(bookid)
-
-	// 公开目录：<covers>/volume/<book_id>/ 下只有各卷目录与插画，整目录由封面清理负责；
-	// 这里只清插画根目录，避免与 covers.RemoveBookCovers 互相影响。
-	displayRoot := filepath.Join(covers.Root(), "volume", id)
-	if err := walkDirRemove(displayRoot, DisplaysDir); err != nil {
-		return err
-	}
-
-	originRoot := filepath.Join(OriginRoot(), "volume", id)
-	if err := os.RemoveAll(originRoot); err != nil {
-		return fmt.Errorf("remove origin dir %s: %w", originRoot, err)
-	}
-	_ = os.Remove(filepath.Dir(originRoot))
-	return nil
-}
-
-// walkDirRemove 删除 root 下所有名为 name 的子目录（例如每个卷目录里的 illustrations）。
-func walkDirRemove(root, name string) error {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return fmt.Errorf("read %s: %w", root, err)
-	}
-
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		target := filepath.Join(root, entry.Name(), name)
-		if err := os.RemoveAll(target); err != nil {
-			return fmt.Errorf("remove %s: %w", target, err)
-		}
-	}
-	return nil
 }
 
 // formatID 只允许正整数参与文件名，杜绝路径穿越。

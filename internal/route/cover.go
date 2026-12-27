@@ -18,7 +18,7 @@ import (
 // 封面文件按约定存放，由前端静态服务（nginx / vite）以 /images/covers/** 提供：
 //
 //	图书封面  /images/covers/book/<book_id>.jpg|png|webp
-//	卷封面    /images/covers/volume/<book_id>/<volume_id>.jpg|png|webp
+//	卷封面    /images/covers/volume/<book_id>/<volume_id>/illustrations/<file_id>.webp
 //
 // 上传成功后把真实路径写回 book.cover / volume.cover，接口返回完整的图书或卷，
 // 前端可以直接用返回值刷新封面，不必再请求一次。
@@ -172,7 +172,7 @@ func UploadVolumeCover(c *gin.Context) {
 	}
 	defer file.close()
 
-	if _, err = models.SaveVolumeCover(volume, file.head, file.read()); err != nil {
+	if err = models.SaveVolumeCover(volume, file.head, file.rest); err != nil {
 		Json400(c, fmt.Sprintf("Save cover(%s) of volume(%d): %s", file.name, volumeid, err.Error()))
 		return
 	}
@@ -199,7 +199,7 @@ func GetVolumeCover(c *gin.Context) {
 		return
 	}
 
-	cover := models.VolumeCoverPath(volume)
+	cover := models.GetVolume(volume).Cover
 	Json200(c, models.VolumeCover{BookID: bookid, VolumeID: volumeid, Cover: cover, Exists: cover != ""})
 }
 

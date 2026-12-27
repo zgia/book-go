@@ -3,7 +3,7 @@
 // 文件按约定的目录结构存放，前端以 "/images/covers/**" 访问：
 //
 //	图书封面  <root>/book/<book_id>.jpg|png|webp
-//	卷封面    <root>/volume/<book_id>/<volume_id>.jpg|png|webp
+//	旧版卷封面    <root>/volume/<book_id>/<volume_id>.jpg|png|webp
 //
 // 同一张封面只保留一种格式：上传新格式时会清掉旧格式的文件，
 // 避免读图时在多个候选文件之间来回回退。

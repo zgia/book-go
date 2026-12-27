@@ -423,3 +423,22 @@ go tool pprof -http=:9966 log/cpu.pprof   # Web 查看（需 brew install graphv
 项目用于 Golang 练手，核心结构参考了 [gogs](https://github.com/gogs/gogs)，感谢原作者。
 
 ![gogs-brand](https://user-images.githubusercontent.com/2946214/146899259-6a8b58ad-8d6e-40d2-ab02-79dc6aadabbf.png)
+
+## 卷封面与插画
+
+每张插画在 `[covers] ROOT_PATH/volume/<图书ID>/<卷ID>/` 下保存两份文件。原图位于 `orig/<file_id>.jpg|png|webp`，按内容识别格式并原样保存。公开展示图位于 `illustrations/<file_id>.webp`。上传卷封面会新增插画，并把展示图地址写入 `volume.cover`。取消封面时保留插画。
+
+静态服务只开放书封、旧版独立卷封面和 WebP 展示图，配置见前端的 `nginx_book.conf`。原图通过需要阅读权限的 `GET /book/:book_id/volume/:volume_id/illustrations/:illust_id/origin` 读取。不要把包含原图的目录复制到前端构建产物。
+
+### 旧版 SQLite 图库迁移
+
+脚本适用于同一个 `images/` 下包含 `covers/volume/` 和 `private/illustrations/volume/` 的图库。先配置静态访问限制，停止图书服务并备份数据库。使用 Python 3 预检，再指定同一文件系统上、位于图片目录之外的新备份路径执行迁移。
+
+```sh
+python3 scripts/migrate_volume_images.py /path/to/book.sqlite /path/to/images
+python3 scripts/migrate_volume_images.py /path/to/book.sqlite /path/to/images --apply /path/to/new-backup
+```
+
+迁移保留插画主键和顺序，去掉文件名中的 `legacy-` 前缀并同步封面 URL。无引用且与同书原图内容相同的旧独立封面只保留在备份中。完成后移除旧配置项 `[illustrations] ORIGIN_PATH`，再启动新版本。
+
+如需在恢复写入前回滚，请停服并移走新生成的 `covers/volume/`，将备份的 `old-volume` 和 `old-originals` 分别移回 `images/covers/volume` 和 `images/private`。对同一个 SQLite 库执行备份内的 `restore.sql` 恢复文件名和封面路径，然后恢复旧配置与程序。

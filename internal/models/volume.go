@@ -55,11 +55,7 @@ func GetVolume(vol *db.Volume) *VolumeResult {
 
 // getVolumeWithIllustrations 组装卷的返回结构；hasIllustrations 表示该卷已有插画记录。
 func getVolumeWithIllustrations(vol *db.Volume, hasIllustrations bool) *VolumeResult {
-	cover := VolumeCoverPath(vol)
-	if hasIllustrations {
-		cover = VolumeCoverPathStrict(vol)
-	}
-
+	cover := volumeCoverPath(vol, hasIllustrations)
 	return &VolumeResult{
 		Id:      vol.Id,
 		Title:   vol.Title,

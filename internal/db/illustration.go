@@ -10,9 +10,9 @@ import (
 
 // VolumeIllustration 是卷的插画。
 //
-// 每张插画有展示版（公开的 WebP，见 internal/illustrations）和原图（私有目录）。
-// FileID 是随机串，既是磁盘文件名也是对外句柄；卷封面由其中一张派生：
-// volume.cover 保存该插画的 FileID，为空表示没有从插画里选封面。
+// 每张插画有展示版（公开的 WebP，见 internal/illustrations）和原图（orig/）。
+// FileID 是两份文件共用的文件名主体。
+// volume.cover 保存该插画的展示图 URL，为空表示没有从插画里选封面。
 type VolumeIllustration struct {
 	Id        int64     `xorm:"pk autoincr"`
 	BookID    int64     `xorm:"notnull default 0 index"`
@@ -116,10 +116,33 @@ func QueryIllustration(bookid, volumeid, illustid int64) (*VolumeIllustration, e
 	return item, nil
 }
 
-// InsertIllustration 写入一张插画记录。
-func InsertIllustration(item *VolumeIllustration) error {
-	_, err := x.Insert(item)
-	return err
+// InsertIllustration 上传卷封面时，在同一事务内新增插画并设置封面。
+func InsertIllustration(item *VolumeIllustration, cover string) error {
+	if cover == "" {
+		_, err := x.Insert(item)
+		return err
+	}
+	sess := x.NewSession()
+	defer sess.Close()
+	if err := sess.Begin(); err != nil {
+		return err
+	}
+	defer sess.Rollback()
+	if _, err := sess.Insert(item); err != nil {
+		return err
+	}
+	result, err := sess.Exec("UPDATE volume SET cover=? WHERE id=? AND book_id=? AND deleted_at IS NULL", cover, item.VolumeID, item.BookID)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return fmt.Errorf("volume %d not found", item.VolumeID)
+	}
+	return sess.Commit()
 }
 
 // UpdateIllustrationMeta 只更新标题与说明。

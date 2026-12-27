@@ -94,6 +94,10 @@ func ListIllustrations(bookid, volumeid int64, coverFileID string) ([]*Illustrat
 // UploadIllustration 保存一张插画：写文件 + 写记录。
 // 调用方负责读文件头并判断大小；head 之后的内容从 rest 继续读。
 func UploadIllustration(bookid, volumeid int64, head []byte, rest io.Reader, title, caption string) (*db.VolumeIllustration, *illustrations.SaveResult, error) {
+	return saveIllustration(bookid, volumeid, head, rest, title, caption, false)
+}
+
+func saveIllustration(bookid, volumeid int64, head []byte, rest io.Reader, title, caption string, asCover bool) (*db.VolumeIllustration, *illustrations.SaveResult, error) {
 	fileID, err := illustrations.NewFileID()
 	if err != nil {
 		return nil, nil, err
@@ -115,7 +119,11 @@ func UploadIllustration(bookid, volumeid int64, head []byte, rest io.Reader, tit
 		OrigSize: result.OrigSize,
 		DispSize: result.DispSize,
 	}
-	if err := db.InsertIllustration(item); err != nil {
+	cover := ""
+	if asCover {
+		cover = illustrations.DisplayURL(bookid, volumeid, fileID)
+	}
+	if err := db.InsertIllustration(item, cover); err != nil {
 		// 记录写失败时清掉刚落的文件，避免留下孤儿文件
 		_ = illustrations.Remove(bookid, volumeid, fileID)
 		return nil, nil, err
@@ -159,13 +167,6 @@ func RemoveVolumeIllustrations(bookid, volumeid int64) {
 	illustrations.RemoveVolume(bookid, volumeid)
 }
 
-// RemoveAllVolumeIllustrations 删除一本书下所有卷的插画文件（图书被删除时调用）。
-func RemoveAllVolumeIllustrations(bookid int64) {
-	if err := illustrations.RemoveBook(bookid); err != nil {
-		log.Warnf("remove illustrations of book(%d): %v", bookid, err)
-	}
-}
-
 // errCoverFileMissing 表示库里记录了封面路径，但磁盘上没有对应文件。
 var errCoverFileMissing = errors.New("cover file not found")
 
@@ -178,11 +179,7 @@ type ImportResult struct {
 
 // MigrateVolumeCoverToIllustration 把已有的卷封面文件导入为「无标题插画」。
 //
-// 封面文件（volume/<book_id>/<volume_id>.jpg|png|webp）本身不动，只复制一份到插画的
-// 展示版目录并登记记录，因此旧页面的封面地址继续有效；volume.cover 保持不变，
-// 前端按「是否等于某张插画的展示版地址」判断是否已选封面。
-//
-// 幂等：同一卷已登记过同名文件时跳过，重启不会重复导入。
+// 迁移时将卷封面改为展示版地址。源文件可能由多个卷共用，保留至离线核对。
 func MigrateVolumeCoverToIllustration() error {
 	roots, err := db.QueryBookIDsWithVolumeCovers()
 	if err != nil {
@@ -243,7 +240,7 @@ func MigrateVolumeCoverToIllustration() error {
 //
 // file_id 必须带上卷 ID：历史数据里存在多个卷共用同一张 cover 的情况，
 // 只按文件名生成会让后来的卷被判成「已导入」而丢图。
-// 例如 /images/covers/volume/16/33.jpg + 卷 33 → legacy-33-33。
+// 例如 /images/covers/volume/16/33.jpg + 卷 33 → 33-33。
 func legacyCoverFileID(stored string, volumeid int64) string {
 	base := filepath.Base(filepath.ToSlash(stored))
 	ext := filepath.Ext(base)
@@ -251,7 +248,7 @@ func legacyCoverFileID(stored string, volumeid int64) string {
 	if name == "" {
 		return ""
 	}
-	return fmt.Sprintf("legacy-%d-%s", volumeid, name)
+	return fmt.Sprintf("%d-%s", volumeid, name)
 }
 
 // isIllustrationPath 判断封面路径是否已经是插画的展示版。
@@ -260,7 +257,7 @@ func isIllustrationPath(cover string) bool {
 		"/"+illustrations.DisplaysDir+"/")
 }
 
-// importLegacyCover 把一张旧封面复制成插画（展示版统一转 WebP，原图不复制）。
+// importLegacyCover 把一张旧封面复制成插画，同时保存原图和 WebP。
 func importLegacyCover(bookid, volumeid int64, stored, fileID string) error {
 	// 旧封面在公开目录里，路径形如 /images/covers/volume/16/33.jpg
 	rel := strings.TrimPrefix(filepath.ToSlash(stored), covers.URLPrefix)
@@ -294,14 +291,8 @@ func importLegacyCover(bookid, volumeid int64, stored, fileID string) error {
 		Height:   result.Height,
 		OrigSize: result.OrigSize,
 		DispSize: result.DispSize,
-	}); err != nil {
+	}, illustrations.DisplayURL(bookid, volumeid, fileID)); err != nil {
 		_ = illustrations.Remove(bookid, volumeid, fileID)
-		return err
-	}
-
-	// 让卷封面指向这张插画的展示版：之后封面就由插画统一管理，
-	// 用户在插画里换封面时不会再和旧文件产生歧义。
-	if err := db.UpdateVolumeCover(volumeid, illustrations.DisplayURL(bookid, volumeid, fileID)); err != nil {
 		return err
 	}
 

@@ -58,9 +58,6 @@ var (
 
 	// 卷插画设置
 	Illustrations struct {
-		// 原图的私有目录，不对外提供静态访问，只能通过鉴权接口读取。
-		// 为空时取 "<WORK DIR>/private/illustrations"。
-		OriginPath string `ini:"ORIGIN_PATH"`
 		// 单张原图的大小上限（KB）。
 		MaxOriginSize int `ini:"MAX_ORIGIN_SIZE"`
 		// 一次批量上传的图片数量上限。

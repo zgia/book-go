@@ -179,7 +179,6 @@ MAX_AGE = 7
 MAX_BACKUPS = 10
 
 [illustrations]
-ORIGIN_PATH =                  ; private dir for original images; default <WORK DIR>/private/illustrations
 MAX_ORIGIN_SIZE = 10240        ; KB per original
 MAX_BATCH = 10                 ; images per upload
 MAX_MEMORY = 110               ; MB per upload request
@@ -289,20 +288,15 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
 - Both POST endpoints accept `importing=1` to import prior browser data without overwriting a server position or restoring a deleted bookmark.
 
 ### Covers
-- Book covers live at `<ROOT_PATH>/book/<book_id>.jpg|png|webp`, volume covers at
-  `<ROOT_PATH>/volume/<book_id>/<volume_id>.jpg|png|webp`, served by the front end at
-  `/images/covers/**`. The root is `[covers] ROOT_PATH`, defaulting to
-  `<WORK DIR>/public/images/covers`.
-- `POST /book/:book_id/cover` (and the volume variant) takes a multipart body with the
-  file in the `file` field, stores it under the conventional name, deletes the other
-  format, and writes the path into `book.cover` / `volume.cover`. Only jpeg, png and webp
-  are accepted, judged by content (`http.DetectContentType`, plus a RIFF/WEBP header check
-  since webp is not in the stdlib sniff table), and the size is capped by `[covers] MAX_SIZE`.
-- `GET` returns `{book_id, volume_id?, cover, exists}`; `DELETE` removes the files and
-  clears the column. Deleting a volume removes its cover files; deleting a book removes
-  its cover and the whole `volume/<book_id>/` directory.
-- Readers prefer the stored path and fall back to the conventional path when the column
-  is empty, so images placed by hand with the right names show up without a DB update.
+- Book covers live at `<ROOT_PATH>/book/<book_id>.jpg|png|webp`. The root is
+  `[covers] ROOT_PATH`, defaulting to `<WORK DIR>/public/images/covers`.
+- Both cover endpoints accept a multipart `file` field. The server detects JPEG, PNG
+  and WebP by content and enforces `[covers] MAX_SIZE`.
+- Uploading a volume cover creates an illustration and selects it in a transaction.
+  Clearing the selection keeps the illustration. Deleting the illustration removes
+  both files. Deleting a volume or book also removes the corresponding image tree.
+- `GET` returns `{book_id, volume_id?, cover, exists}`. Only volumes without
+  illustrations can fall back to conventional standalone files.
 
 ### Volume illustrations
 - A volume has one cover plus N illustrations (typically 4-5). Every illustration
@@ -310,13 +304,13 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
   - display version (public): `<covers>/volume/<book_id>/<volume_id>/illustrations/<file_id>.webp`,
     resized so the longest edge is `DISPLAY_EDGE` (width for landscape, height for portrait)
     and always encoded as WebP
-  - original (private): `<illustrations ORIGIN_PATH>/volume/<book_id>/<volume_id>/<file_id>.orig`,
+  - original (private): `<covers>/volume/<book_id>/<volume_id>/orig/<file_id>.jpg|png|webp`,
     byte-for-byte as uploaded, never served by nginx
 - `volume_illustration` (auto-created by `db.MigrateIllustration`) stores `file_id`,
   title, caption and display size; order is natural (`id` asc), no manual sorting.
 - `volume.cover` holds the chosen illustration's display URL. Once a volume has
   illustrations, an empty `cover` means "no cover chosen" — the old fallback to
-  `volume/<id>.jpg` no longer applies (see `VolumeCoverPathStrict`).
+  `volume/<id>.jpg` no longer applies (see `volumeCoverPath`).
 - Endpoints (`read` for GET, `book_edit` for the rest):
   `GET|POST /book/:book_id/volume/:volume_id/illustrations` (POST is multipart `files[]`,
   up to `MAX_BATCH`), `PATCH|DELETE .../illustrations/:illust_id`,
@@ -325,8 +319,9 @@ Responses are JSON: `{"code": 0, "msg": "...", "data": ...}`; `code` is 0 on suc
   the private file, so the front end fetches it as a blob with the JWT).
 - Startup imports legacy single covers: each `volume.cover` pointing at
   `volume/<book_id>/<volume_id>.jpg|png|webp` becomes an untitled illustration
-  (`file_id = legacy-<volume_id>-<name>`), and `volume.cover` is rewritten to its display
+  (`file_id = <volume_id>-<name>`), and `volume.cover` is rewritten to its display
   URL. The import is idempotent; covers whose file is missing are skipped.
+- For upgrades from the separate originals directory, see the offline SQLite migration in README.md. Deny static access to `orig/` before switching.
 
 ### Additional Features
 - CORS (allow origins from `[http] ACCESS_CONTROL_ALLOW_ORIGIN`)

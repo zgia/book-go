@@ -6,7 +6,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
+
 	"path/filepath"
 	"strings"
 
@@ -22,7 +22,7 @@ import (
 //
 // 封面有两种来源：
 //   - 从插画里选：cover = /images/covers/volume/<bid>/<vid>/illustrations/<file_id>.webp
-//   - 旧数据：cover = /images/covers/volume/<bid>/<vid>.jpg（迁移后会变成 legacy-<vid> 插画）
+//   - 旧数据：cover = /images/covers/volume/<bid>/<vid>.jpg
 //
 // 解析不出来时返回空串，表示当前封面不对应任何插画。
 func volumeCoverFileID(cover string) string {
@@ -303,13 +303,13 @@ func DownloadIllustrationOrigin(c *gin.Context) {
 		return
 	}
 
-	path := illustrations.OriginPathFor(bookid, volumeid, item.FileID)
-	if _, statErr := os.Stat(path); statErr != nil {
+	path, ok := illustrations.FindOrigin(bookid, volumeid, item.FileID)
+	if !ok {
 		Json404(c, "Origin image is not available")
 		return
 	}
 
 	c.Header("Cache-Control", "private, max-age=86400")
-	c.Header("Content-Disposition", `inline; filename="origin-`+item.FileID+`"`)
+	c.Header("Content-Disposition", `inline; filename="`+filepath.Base(path)+`"`)
 	c.File(path)
 }

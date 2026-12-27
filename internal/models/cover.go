@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"zgia.net/book/internal/covers"
 	"zgia.net/book/internal/db"
+	"zgia.net/book/internal/illustrations"
 	log "zgia.net/book/internal/logger"
 	"zgia.net/book/internal/util"
 )
@@ -42,34 +44,24 @@ func BookCoverPath(book *db.Book) string {
 	return coverURL(book.Cover, covers.Path("book", covers.BookName(book.Id, ext)))
 }
 
-// VolumeCoverPath 返回卷封面当前的访问路径。
-func VolumeCoverPath(volume *db.Volume) string {
-	return VolumeCoverURL(volume.BookID, volume.Id, volume.Cover)
-}
-
-// VolumeCoverPathStrict 是启用插画之后的封面解析：
-// 卷有插画记录时，cover 列就是唯一依据（空表示没选封面），
-// 不再回退到约定命名的旧文件，否则删掉插画封面后旧图又会冒出来。
-func VolumeCoverPathStrict(volume *db.Volume) string {
-	total, err := db.CountVolumeIllustrations(volume.Id)
-	if err != nil || total == 0 {
-		// 没有插画（或查询失败）时保持旧行为，兼容手工放置的封面文件
-		return VolumeCoverPath(volume)
-	}
-
-	if volume.Cover == "" {
+// volumeCoverPath 选中的插画直接使用展示图。只有无插画的旧卷才按约定文件名兜底。
+func volumeCoverPath(volume *db.Volume, hasIllustrations bool) string {
+	stored := filepath.ToSlash(strings.SplitN(volume.Cover, "?", 2)[0])
+	if isIllustrationPath(stored) {
+		id := volumeCoverFileIDFromPath(stored)
+		if stored == illustrations.DisplayURL(volume.BookID, volume.Id, id) && util.IsFile(illustrations.DisplayPath(volume.BookID, volume.Id, id)) {
+			return stored
+		}
 		return ""
 	}
-	return filepath.ToSlash(strings.SplitN(volume.Cover, "?", 2)[0])
-}
-
-// VolumeCoverURL 根据库里的 cover 列与磁盘上的实际文件决定卷封面路径。
-func VolumeCoverURL(bookid, volumeid int64, stored string) string {
-	ext, ok := covers.Find(covers.VolumeDir(bookid), covers.VolumeName(volumeid, ""))
+	if hasIllustrations && stored == "" {
+		return ""
+	}
+	ext, ok := covers.Find(covers.VolumeDir(volume.BookID), covers.VolumeName(volume.Id, ""))
 	if !ok {
 		return ""
 	}
-	return coverURL(stored, covers.Path("volume", strconv.FormatInt(bookid, 10), covers.VolumeName(volumeid, ext)))
+	return coverURL(stored, covers.Path("volume", strconv.FormatInt(volume.BookID, 10), covers.VolumeName(volume.Id, ext)))
 }
 
 // coverURL 优先使用库中记录的路径（目录或前缀可迁移），
@@ -117,35 +109,18 @@ func DeleteBookCover(book *db.Book) (*BookCover, error) {
 	return &BookCover{BookID: book.Id}, nil
 }
 
-// SaveVolumeCover 保存卷封面，并把路径写回 volume.cover。
-func SaveVolumeCover(volume *db.Volume, head []byte, r interface {
-	Read(p []byte) (n int, err error)
-}) (*VolumeCover, error) {
-	ext, err := covers.DetectExt(head)
-	if err != nil {
-		return nil, err
-	}
-
-	dir := covers.VolumeDir(volume.BookID)
-	name := covers.VolumeName(volume.Id, "")
-	path, err := covers.Save(dir, name, ext, r)
-	if err != nil {
-		return nil, err
-	}
-	log.Infof("save volume(%d) of book(%d) cover: %s", volume.Id, volume.BookID, path)
-
-	url := covers.Path("volume", strconv.FormatInt(volume.BookID, 10), filepath.Base(path))
-	if err := db.UpdateVolumeCover(volume.Id, url); err != nil {
-		return nil, err
-	}
-
-	return &VolumeCover{BookID: volume.BookID, VolumeID: volume.Id, Cover: url, Exists: true}, nil
+// SaveVolumeCover 直接上传的卷封面也作为插画保存，避免另外保留一份独立封面。
+func SaveVolumeCover(volume *db.Volume, head []byte, rest io.Reader) error {
+	_, _, err := saveIllustration(volume.BookID, volume.Id, head, rest, "", "", true)
+	return err
 }
 
-// DeleteVolumeCover 删除卷封面，并清空 volume.cover。
+// DeleteVolumeCover 取消封面选择，保留插画和原图。只清理旧版独立封面。
 func DeleteVolumeCover(volume *db.Volume) (*VolumeCover, error) {
-	if _, err := covers.Remove(covers.VolumeDir(volume.BookID), covers.VolumeName(volume.Id, "")); err != nil {
-		return nil, err
+	if !isIllustrationPath(volume.Cover) {
+		if _, err := covers.Remove(covers.VolumeDir(volume.BookID), covers.VolumeName(volume.Id, "")); err != nil {
+			return nil, err
+		}
 	}
 	if err := db.UpdateVolumeCover(volume.Id, ""); err != nil {
 		return nil, err
@@ -181,15 +156,12 @@ func RemoveBookCovers(bookid int64) {
 		log.Warnf("remove cover of book(%d): %v", bookid, err)
 	}
 
-	// 卷插画的展示版在卷目录下，原图在私有目录，两边都要清
-	RemoveAllVolumeIllustrations(bookid)
-
 	dir := covers.VolumeDir(bookid)
 	if !util.IsDir(dir) {
 		return
 	}
 
-	// 卷目录下只有 <volume_id>.jpg|png，整目录删除即可
+	// 各卷的封面、展示图和原图都在此目录中。
 	if err := os.RemoveAll(dir); err != nil {
 		log.Warnf("remove volume covers of book(%d): %v", bookid, err)
 		return
