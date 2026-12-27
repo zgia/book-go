@@ -122,7 +122,7 @@ func UpdateChapter(c *gin.Context) {
 	}
 
 	contentFormat, provided := c.GetPostForm("content_format")
-	if provided && contentFormat != db.ChapterFormatText && contentFormat != db.ChapterFormatMarkdown {
+	if provided && contentFormat != db.ContentFormatText && contentFormat != db.ContentFormatMarkdown {
 		Json400(c, "Invalid chapter content_format")
 		return
 	}

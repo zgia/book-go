@@ -152,14 +152,21 @@ func FinishBook(c *gin.Context) {
 func UpdateBook(c *gin.Context) {
 	bookid := util.ParamInt64(c.Param("book_id"))
 
+	summaryFormat, provided := c.GetPostForm("summary_format")
+	if provided && summaryFormat != db.ContentFormatText && summaryFormat != db.ContentFormatMarkdown {
+		Json400(c, "Invalid book summary_format")
+		return
+	}
+
 	book := &db.Book{
-		CategoryID: util.ParamInt64(c.PostForm("category_id")),
-		Title:      c.PostForm("title"),
-		Author:     c.PostForm("author"),
-		Alias:      c.PostForm("alias"),
-		Summary:    c.PostForm("summary"),
-		Source:     c.PostForm("source"),
-		Rate:       util.ParamInt64(c.PostForm("rate")),
+		CategoryID:    util.ParamInt64(c.PostForm("category_id")),
+		Title:         c.PostForm("title"),
+		Author:        c.PostForm("author"),
+		Alias:         c.PostForm("alias"),
+		Summary:       c.PostForm("summary"),
+		SummaryFormat: summaryFormat,
+		Source:        c.PostForm("source"),
+		Rate:          util.ParamInt64(c.PostForm("rate")),
 	}
 
 	// 给图书评分，独立的功能，且只传输了参数 rate

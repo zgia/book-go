@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS `book` (
   `alias`       VARCHAR(255) NOT NULL DEFAULT '',
   `author_id`   BIGINT       NOT NULL DEFAULT 0,
   `summary`     TEXT         NULL,
+  `summary_format` VARCHAR(8) NOT NULL DEFAULT 'text',
   `source`      VARCHAR(255) NOT NULL DEFAULT '',
   `latest`      VARCHAR(255) NOT NULL DEFAULT '',
   `rate`        INT          NOT NULL DEFAULT 0,

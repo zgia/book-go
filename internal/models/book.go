@@ -18,6 +18,7 @@ type BookResult struct {
 	AuthorFormerName string `json:"author_former_name"`
 	Alias            string `json:"alias"`
 	Summary          string `json:"summary"`
+	SummaryFormat    string `json:"summary_format"`
 	Source           string `json:"source"`
 	Cover            string `json:"cover"`
 	WordCount        int64  `json:"word_count"`
@@ -115,6 +116,7 @@ func GetBook(book *db.Book) *BookResult {
 		AuthorFormerName: book.AuthorFormerName,
 		Alias:            book.Alias,
 		Summary:          book.Summary,
+		SummaryFormat:    book.SummaryFormat,
 		Source:           book.Source,
 		Cover:            BookCoverPath(book),
 		Latest:           book.Latest,

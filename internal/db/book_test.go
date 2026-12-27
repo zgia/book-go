@@ -109,3 +109,51 @@ LEVEL = error
 		t.Fatalf("编辑图书后字数被改写：期望 12345，实际 %d", got.WordCount)
 	}
 }
+
+func TestBookSummaryFormat(t *testing.T) {
+	setupCommentTestDB(t)
+	require.NoError(t, x.Sync2(new(Book), new(Author), new(Volume)))
+	_, err := x.Exec("ALTER TABLE book DROP COLUMN summary_format")
+	require.NoError(t, err)
+	_, err = x.Exec("INSERT INTO book (title, summary, created_at, updated_at) VALUES ('旧书', '**原文**', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")
+	require.NoError(t, err)
+	require.NoError(t, MigrateBookSummaryFormat())
+	require.NoError(t, MigrateBookSummaryFormat())
+
+	old, err := QueryBook(1)
+	require.NoError(t, err)
+	require.Equal(t, ContentFormatText, old.SummaryFormat)
+	require.Equal(t, "**原文**", old.Summary)
+
+	const summary = "## 简介\n\n**主角：**小明  \n- 一\n- 二\n"
+	book := &Book{Title: "新书", Summary: summary, SummaryFormat: ContentFormatMarkdown}
+	id, err := UpdateBook(book, 0)
+	require.NoError(t, err)
+	checkFormat := func(format string) {
+		t.Helper()
+		got, err := QueryBook(id)
+		require.NoError(t, err)
+		require.Equal(t, format, got.SummaryFormat)
+		require.Equal(t, summary, got.Summary)
+	}
+	checkFormat(ContentFormatMarkdown)
+	items, err := QueryBooks(1, "新书", "", "id", "ascending", "")
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	require.Equal(t, ContentFormatMarkdown, items[0].SummaryFormat)
+
+	book.IsFinished = 1
+	_, err = UpdateBook(book, id)
+	require.NoError(t, err)
+	book = &Book{Title: "新书", Summary: summary}
+	_, err = UpdateBook(book, id)
+	require.NoError(t, err)
+	checkFormat(ContentFormatMarkdown)
+	book.SummaryFormat = ContentFormatText
+	_, err = UpdateBook(book, id)
+	require.NoError(t, err)
+	checkFormat(ContentFormatText)
+	updated, err := QueryBook(id)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, updated.IsFinished)
+}

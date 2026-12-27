@@ -1,17 +1,11 @@
 package db
 
 import (
-	"context"
 	"fmt"
 	"time"
 
 	log "zgia.net/book/internal/logger"
 	"zgia.net/book/internal/util"
-)
-
-const (
-	ChapterFormatText     = "text"
-	ChapterFormatMarkdown = "markdown"
 )
 
 type Chapter struct {
@@ -24,21 +18,6 @@ type Chapter struct {
 	CreatedAt     time.Time `xorm:"created notnull"`
 	UpdatedAt     time.Time `xorm:"updated notnull"`
 	DeletedAt     time.Time `xorm:"deleted null"`
-}
-
-func MigrateChapterContentFormat() error {
-	exists, err := x.IsTableExist(new(Chapter))
-	if err != nil || !exists {
-		return err
-	}
-
-	exists, err = x.Dialect().IsColumnExist(x.DB(), context.Background(), "chapter", "content_format")
-	if err != nil || exists {
-		return err
-	}
-
-	_, err = x.Exec("ALTER TABLE chapter ADD COLUMN content_format VARCHAR(8) NOT NULL DEFAULT 'text'")
-	return err
 }
 
 type Content struct {
@@ -183,7 +162,7 @@ func UpdateChapter(chapterid int64, chapter *Chapter, content *Content) (int64, 
 
 	if chapterid == 0 {
 		if chapter.ContentFormat == "" {
-			chapter.ContentFormat = ChapterFormatText
+			chapter.ContentFormat = ContentFormatText
 		}
 		_, err = sess.Insert(chapter)
 		if err != nil {

@@ -23,10 +23,10 @@ func TestChapterContentFormat(t *testing.T) {
 
 	current, err := QueryChapter(book.Id, 1, 0)
 	require.NoError(t, err)
-	require.Equal(t, ChapterFormatText, current["current"].(map[string]any)["content_format"])
+	require.Equal(t, ContentFormatText, current["current"].(map[string]any)["content_format"])
 
 	const markdown = "# 介绍\n\n- 一\n\n    缩进\n"
-	chapter := &Chapter{BookID: book.Id, Title: "卷首", ContentFormat: ChapterFormatMarkdown}
+	chapter := &Chapter{BookID: book.Id, Title: "卷首", ContentFormat: ContentFormatMarkdown}
 	id, err := UpdateChapter(0, chapter, &Content{Txt: markdown})
 	require.NoError(t, err)
 	assertFormat := func(format string) {
@@ -37,21 +37,21 @@ func TestChapterContentFormat(t *testing.T) {
 		require.Equal(t, format, current["content_format"])
 		require.Equal(t, markdown, current["content"])
 	}
-	assertFormat(ChapterFormatMarkdown)
+	assertFormat(ContentFormatMarkdown)
 
 	// An old client can edit the content without sending the format.
 	chapter = &Chapter{BookID: book.Id, Title: "介绍"}
 	_, err = UpdateChapter(id, chapter, &Content{Txt: markdown})
 	require.NoError(t, err)
-	assertFormat(ChapterFormatMarkdown)
+	assertFormat(ContentFormatMarkdown)
 
 	items, err := QueryVolumeChapters(book.Id, 0)
 	require.NoError(t, err)
 	require.Len(t, items, 1)
-	require.Equal(t, ChapterFormatMarkdown, items[0]["content_format"])
+	require.Equal(t, ContentFormatMarkdown, items[0]["content_format"])
 
-	chapter.ContentFormat = ChapterFormatText
+	chapter.ContentFormat = ContentFormatText
 	_, err = UpdateChapter(id, chapter, &Content{Txt: markdown})
 	require.NoError(t, err)
-	assertFormat(ChapterFormatText)
+	assertFormat(ContentFormatText)
 }

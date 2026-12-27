@@ -23,6 +23,7 @@ type Book struct {
 	AuthorID         int64
 	AuthorFormerName string `xorm:"<-"`
 	Summary          string
+	SummaryFormat    string `xorm:"varchar(8) notnull default 'text'"`
 	Source           string
 	Cover            string
 	Latest           string
@@ -370,6 +371,9 @@ func UpdateBook(book *Book, bookid int64) (int64, error) {
 	}
 
 	if bookid == 0 {
+		if book.SummaryFormat == "" {
+			book.SummaryFormat = ContentFormatText
+		}
 		_, err = sess.Insert(book)
 		if err != nil {
 			return 0, err
@@ -389,7 +393,16 @@ func UpdateBook(book *Book, bookid int64) (int64, error) {
 		// 注意：word_count 不在此更新列中。它由章节字数自动汇总维护
 		// （见 UpdateChapter），而编辑图书的表单并不提交该字段，
 		// 一旦纳入更新列，传进来的零值会把已有字数清空。
-		if _, err = sess.ID(bookid).Cols("category_id", "title", "author_id", "alias", "summary", "source", "is_finished", "rate").Update(book); err != nil {
+		cols := []string{"category_id", "title", "author_id", "alias", "summary", "source", "rate"}
+		// 完本由单独的操作设置，编辑简介时不能把已完本的书改回连载。
+		if book.IsFinished == 1 {
+			cols = append(cols, "is_finished")
+		}
+		// 旧客户端不提交格式，保留原值。
+		if book.SummaryFormat != "" {
+			cols = append(cols, "summary_format")
+		}
+		if _, err = sess.ID(bookid).Cols(cols...).Update(book); err != nil {
 			return 0, err
 		}
 	}
