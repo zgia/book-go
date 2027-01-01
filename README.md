@@ -373,12 +373,56 @@ MODELS = qwen3.5:4b, qwen3.5:9b
 
 成功建立连接后，响应类型为 `application/x-ndjson`，每行一个 JSON 对象。空对象 `{}` 用于保持连接。分段进度包含 `part` 和 `total`，回答增量在 `content` 中。收到 `{"done":true}` 表示结束。流中出现 `error` 时，可能的值为 `unavailable`、`length` 或 `interrupted`。客户端断开连接会取消模型请求。
 
+### 用本机 Ollama 补充图书简介（SQLite）
+
+在仓库根目录用 Python 3.9+ 运行 `scripts/book_summaries.py`，无需额外依赖。它独立访问本机
+`127.0.0.1:11434`，默认用 `qwen3.5-huihui:9b`，不改变网页助手的模型配置。请先用
+`ollama list` 确认本地模型名。
+
+```bash
+DB="$HOME/program/book/book.sqlite"
+python3 scripts/book_summaries.py "$DB"                    # 只读，默认生成一本
+python3 scripts/book_summaries.py "$DB" --book-id 738 129  # 指定一本或多本
+python3 scripts/book_summaries.py "$DB" --limit 10         # 下一批
+python3 scripts/book_summaries.py "$DB" --all              # 串行处理全部缺失项
+```
+
+仅处理未删除且简介为 NULL、空串或纯空白的书。按卷排序和章节 ID 计算实际正文位置，
+先读开篇 3000 字，再从约 0.2%、5%、20%、40%、60%、80% 处各取 1500 字，重叠时向后顺延。
+全书不足 12000 字则读完，少于 1000 字跳过。简介用第三人称概括作品的背景、主要人物关系和
+贯穿全书的矛盾，视内容点出主题或风格。简单的故事可以只写一小段。抽样可能漏掉主线或混淆人物，
+尤其要核对多线叙事、合集和有独立楔子的书。
+
+待审稿在数据库旁的 `summary-drafts/<图书ID>.txt`。首行记录书籍、模型和取样信息，请保留，
+空行后的正文可以直接修改。字数按非空白字符计，含标点。超出 80 至 250 字或出现重复长句会自动重写一次，
+仍不合格则报错且不保存。同一目录下已有的稿件会跳过，可中断续跑。旧版稿件的取样和字数规则已变，
+请先移走旧稿或指定新目录重新生成。换模型对比时也可以指定新目录。
+
+```bash
+python3 scripts/book_summaries.py "$DB" --book-id 738 --model qwen3.5-huihui:4b --drafts ./tmp/drafts-4b
+```
+
+可用 `--sample` 核对原文，尤其注意人名、身份、时间顺序和因果关系。预览保留章名便于定位，
+生成时会去掉章名，避免误用。指定要写入的 ID 后，
+脚本会展示全部选中稿件，输入 `yes` 才会写入。使用自定义目录时，
+写入也要指定同一个 `--drafts`。
+
+```bash
+python3 scripts/book_summaries.py "$DB" --sample 738 | less
+python3 scripts/book_summaries.py "$DB" --apply 738 129
+```
+
+同一批在一个事务中写入 `book.summary` 和 `summary_format='text'`。若有书已删除、已有简介、
+书名或作者 ID 变化、抽样章节或材料不一致，整批取消。写入后保留稿件。需要重新生成时，
+可先移走原稿或改用新目录。
+
 ## 开发与测试
 
 ```bash
 gofmt -l .            # 格式检查
 go vet ./...          # 静态检查
 go test ./...         # 全量测试（连库用例在数据库不可用时自动跳过）
+python3 -B -m unittest discover -s scripts  # 离线脚本测试，使用临时 SQLite 库
 go test -v ./internal/daemon/ -run TestRequested   # 单个测试
 ```
 
