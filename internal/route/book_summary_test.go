@@ -58,12 +58,21 @@ func TestSummaryGenerationPreview(t *testing.T) {
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
 		assert.Equal(t, "qwen3.5-huihui:9b", req.Model)
 		if assert.GreaterOrEqual(t, len(req.Messages), 2) {
+			assert.Contains(t, req.Messages[0].Content, "叙述者的口吻")
 			assert.Contains(t, req.Messages[1].Content, "内容")
 			assert.NotContains(t, req.Messages[1].Content, book.Summary)
 		}
+		if len(req.Messages) == 4 {
+			assert.Contains(t, req.Messages[3].Content, "沿用原文的人称和语气")
+		}
 		reply := "太短"
-		if calls == 2 {
+		switch calls {
+		case 1:
+			reply = "故事以京城为背景，围绕两家人的争端展开。" + valid
+		case 2:
 			reply = valid
+		case 4:
+			reply = "小说描写了" + valid
 		}
 		body := fmt.Sprintf(`{"message":{"content":%q},"done":true,"done_reason":"stop"}`, reply)
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
@@ -96,10 +105,12 @@ func TestSummaryGenerationPreview(t *testing.T) {
 	res := request("1", token)
 	require.Equal(t, 200, res.Code, res.Body.String())
 	require.Equal(t, 2, calls)
+	require.NotContains(t, res.Body.String(), "故事以")
 	require.Contains(t, res.Body.String(), valid)
 	require.NotContains(t, res.Body.String(), "太短")
 	require.Contains(t, res.Body.String(), `"done":true`)
 	res = request("1", token)
+	require.Equal(t, 4, calls)
 	require.Contains(t, res.Body.String(), `"error":"invalid_summary"`)
 	require.NotContains(t, res.Body.String(), "太短")
 	after, err := db.QueryBook(1)

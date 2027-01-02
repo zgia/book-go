@@ -12,9 +12,12 @@ from pathlib import Path
 
 DEFAULT_MODEL = "qwen3.5-huihui:9b"
 MIN_LENGTH, MAX_LENGTH = 80, 250
-# 与网站共用提示词。Go 编译时会把这两个文件嵌入可执行文件。
+# 与网站共用提示词。Go 编译时会把这些文件嵌入可执行文件。
 PROMPTS = Path(__file__).resolve().parents[1] / "internal" / "models"
+FIRST = (PROMPTS / "summary_first.txt").read_text(encoding="utf-8").strip()
+THIRD = (PROMPTS / "summary_third.txt").read_text(encoding="utf-8").strip()
 SYSTEM = (PROMPTS / "summary_system.txt").read_text(encoding="utf-8").strip()
+REWRITE = (PROMPTS / "summary_rewrite.txt").read_text(encoding="utf-8").strip()
 TASK = (PROMPTS / "summary_task.txt").read_text(encoding="utf-8").strip()
 
 
@@ -99,22 +102,41 @@ def problem(text):
     return ""
 
 
+def narrator_hint(body):
+    # 只在叙述文字里有明显倾向时给出单一示例，避免对白中的“我”误导模型。
+    narration = re.sub(r'[「『“"].*?[」』”"\n]', '', body)
+    first = narration.count("我")
+    third = narration.count("他") + narration.count("她")
+    if first >= 10 and first >= 2 * third:
+        return FIRST
+    if third >= 10 and third >= 2 * first:
+        return THIRD
+    return ""
+
+
+def generation_problem(text):
+    # 保留旧稿和人工编辑内容原有的审核规则。
+    if re.search(r"(小说|故事|本书|本文|作品)(主要)?(以|围绕|描写了?|讲述了?|讲的是|聚焦于|通过|展现了)|围绕[^。！？]{1,60}展开|穿插了",
+                 "".join(text.split())):
+        return "使用了书评套话"
+    return problem(text)
+
+
 def generate(model, title, material):
     # 章名常是诗句或双关语，供人工核对即可，避免模型将其误作人物或情节。
     body = re.sub(r"^【[^\n]*】\n", "", material, flags=re.MULTILINE)
+    hint = narrator_hint(body)
     messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"书名：{title}\n\n{body}\n\n{TASK}"}]
+                {"role": "user", "content": f"书名：{title}\n\n{body}\n\n{hint}\n\n{TASK}"}]
     answer = chat(model, messages)
-    error = problem(answer)
+    error = generation_problem(answer)
     if error:
-        change = ("补充原文可确认的人物关系或主题" if count(answer) < MIN_LENGTH
-                  else "删去重复、具体场景和支线，只保留全书主要内容")
         messages.extend([
             {"role": "assistant", "content": answer},
-            {"role": "user", "content": f"上稿{error}，请{change}。用第三人称概括全书，约120字，只输出正文。"},
+            {"role": "user", "content": REWRITE},
         ])
         answer = chat(model, messages)
-        error = problem(answer)
+        error = generation_problem(answer)
         if error:
             raise ValueError(f"重写后{error}，未保存")
     return answer

@@ -137,19 +137,38 @@ class SummaryTest(unittest.TestCase):
         for size in (79, 251, 345):
             self.assertIn("80 至 250", summaries.problem("书" * size + "　\n"))
 
+    def test_narrator_ignores_dialogue_and_mixed_voices(self):
+        for left, right in ("「」", "『』", "“”", '""'):
+            dialogue = left + "我" * 50 + right
+            self.assertEqual(summaries.narrator_hint("他看见她。" * 6 + dialogue), summaries.THIRD)
+        self.assertEqual(summaries.narrator_hint("我说。“他来了。”" * 12), summaries.FIRST)
+        self.assertEqual(summaries.narrator_hint("我看她。" * 20), "")
+        self.assertEqual(summaries.narrator_hint("我说。"), "")
+
     @patch("book_summaries.chat")
-    def test_both_models_rewrite_for_catalog(self, chat):
+    def test_both_models_preserve_narrator_on_rewrite(self, chat):
         for model in ("qwen3.5-huihui:4b", "qwen3.5-huihui:9b"):
             chat.side_effect = ["长" * 301, self.summary]
             material = "正文约 0.0% 处：\n【楔子】\n开头\n\n正文约 60.0% 处：\n【远行】\n后文"
             self.assertEqual(summaries.generate(model, "书名", material), self.summary)
             _, messages = chat.call_args.args
-            self.assertIn("第三人称", messages[0]["content"])
+            self.assertIn("叙述者的口吻", messages[0]["content"])
             self.assertIn("开头", messages[1]["content"])
             self.assertIn("后文", messages[1]["content"])
             self.assertNotIn("远行", messages[1]["content"])
             self.assertIn("80至250字", messages[1]["content"])
-            self.assertIn("概括全书", messages[-1]["content"])
+            self.assertIn("沿用原文的人称和语气", messages[-1]["content"])
+
+    @patch("book_summaries.chat")
+    def test_commentary_is_rewritten_only_during_generation(self, chat):
+        old = "故事以京城为背景，围绕两家人的争端展开。" + self.summary
+        self.assertFalse(summaries.problem(old))
+        chat.side_effect = [old, "我叫陈三。" + self.summary]
+        result = summaries.generate("local", "书名", "原文")
+        self.assertTrue(result.startswith("我叫陈三。"))
+        chat.side_effect = ["小说描写了" + self.summary, self.summary + "其间穿插了几件趣事。"]
+        with self.assertRaisesRegex(ValueError, "书评套话"):
+            summaries.generate("local", "书名", "原文")
 
 
 if __name__ == "__main__":
