@@ -123,6 +123,7 @@ func routerBook(authMiddleware *jwt.GinJWTMiddleware) {
 			book.DELETE("/:book_id", middleware.RequirePermission(db.PermissionBookDelete), DeleteBook)
 
 			book.POST("/:book_id/download", middleware.RequirePermission(db.PermissionBookDownload), DownloadBook)
+			book.POST("/:book_id/summary/generate", middleware.RequirePermission(db.PermissionBookEdit), GenerateBookSummary)
 			book.POST("/:book_id/finish", middleware.RequirePermission(db.PermissionBookEdit), FinishBook)
 
 			// 封面：上传/删除需要编辑权限，读取需要只读权限
@@ -229,7 +230,7 @@ func newGin() {
 
 	// GZIP
 	if conf.Server.EnableGzip {
-		g.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPathsRegexs([]string{`^/book/[^/]+/chapter/[^/]+/ask$`})))
+		g.Use(gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPathsRegexs([]string{`^/book/[^/]+/chapter/[^/]+/ask$`, `^/book/[^/]+/summary/generate$`})))
 	}
 
 	// CORS

@@ -373,11 +373,22 @@ MODELS = qwen3.5:4b, qwen3.5:9b
 
 成功建立连接后，响应类型为 `application/x-ndjson`，每行一个 JSON 对象。空对象 `{}` 用于保持连接。分段进度包含 `part` 和 `total`，回答增量在 `content` 中。收到 `{"done":true}` 表示结束。流中出现 `error` 时，可能的值为 `unavailable`、`length` 或 `interrupted`。客户端断开连接会取消模型请求。
 
-### 用本机 Ollama 补充图书简介（SQLite）
+### 网站生成单本图书简介
+
+`POST /book/:book_id/summary/generate` 需要 `book_edit` 权限，无请求参数。已填写简介的图书也可以生成。
+后端按阅读顺序从正文取样，不把原简介发给模型。正文不足 1000 字或未配置模型时返回 400。
+优先使用 `[ollama] MODELS` 中的 `qwen3.5-huihui:9b`，没有该模型时使用配置的第一项。
+
+生成期间采用与本章助手相同的 NDJSON 保活机制。通过检查后返回一条含 `content` 的完整草稿，
+以 `{"done":true}` 结束。无法提供合格草稿时返回 `{"error":"invalid_summary"}`，其余错误同本章助手。
+生成接口不写库。审核采用后由编辑者通过原有的 `POST /book/:book_id` 保存。
+
+### 用本机 Ollama 批量补充图书简介（SQLite）
 
 在仓库根目录用 Python 3.9+ 运行 `scripts/book_summaries.py`，无需额外依赖。它独立访问本机
 `127.0.0.1:11434`，默认用 `qwen3.5-huihui:9b`，不改变网页助手的模型配置。请先用
-`ollama list` 确认本地模型名。
+`ollama list` 确认本地模型名。脚本从 `internal/models/summary_system.txt` 和
+`internal/models/summary_task.txt` 读取提示词，网站在编译时嵌入相同的文件。
 
 ```bash
 DB="$HOME/program/book/book.sqlite"

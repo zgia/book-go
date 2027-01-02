@@ -55,10 +55,12 @@ func AskChapter(c *gin.Context) {
 		Json400(c, "本章没有正文")
 		return
 	}
-	streamChapterReply(c, model, chapter.Title, content, prompt)
+	streamAssistant(c, func(ctx context.Context, emit func(models.ChapterReply)) error {
+		return models.AskChapter(ctx, model, chapter.Title, content, prompt, emit)
+	})
 }
 
-func streamChapterReply(c *gin.Context, model, title, content, prompt string) {
+func streamAssistant(c *gin.Context, run func(context.Context, func(models.ChapterReply)) error) {
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
 
@@ -83,7 +85,7 @@ func streamChapterReply(c *gin.Context, model, title, content, prompt string) {
 	replies := make(chan models.ChapterReply)
 	finished := make(chan error, 1)
 	go func() {
-		finished <- models.AskChapter(ctx, model, title, content, prompt, func(reply models.ChapterReply) {
+		finished <- run(ctx, func(reply models.ChapterReply) {
 			select {
 			case replies <- reply:
 			case <-ctx.Done():
@@ -112,6 +114,8 @@ func streamChapterReply(c *gin.Context, model, title, content, prompt string) {
 				send(gin.H{"done": true})
 			case models.ErrModelUnavailable:
 				send(gin.H{"error": "unavailable"})
+			case models.ErrInvalidSummary:
+				send(gin.H{"error": "invalid_summary"})
 			case models.ErrModelLength:
 				send(gin.H{"error": "length"})
 			default:
